@@ -44,6 +44,7 @@ from .store import EventStore
 
 LOG = logging.getLogger(__name__)
 COPY_FAILURE_ALERT_THRESHOLD = 3
+DELIVERY_DELAY_ALERT_SECONDS = 60
 EVENT_RETENTION_DAYS = 90
 UNAUTHORIZED_CHAT_NOTICE_INTERVAL = timedelta(hours=1)
 WATCHDOG_STATUS_MAX_AGE = timedelta(seconds=120)
@@ -189,8 +190,23 @@ class AssistantService:
         try:
             result = self.api.copy_message(self.config.owner_user_id, int(source_chat_id), message_id)
             copied_id = int((result or {}).get("message_id") or 0) or None
-            self.store.record_copy_success(source_chat_id, source_title, message_id, str(self.config.owner_user_id), copied_id, self._now())
+            now = self._now()
+            self.store.record_copy_success(source_chat_id, source_title, message_id, str(self.config.owner_user_id), copied_id, now)
             self._handle_copy_recovery(source_title, message_id)
+            delay_seconds = (now - posted_at).total_seconds()
+            if delay_seconds >= DELIVERY_DELAY_ALERT_SECONDS:
+                self._send_owner_notice(
+                    "\n".join(
+                        [
+                            "⚠️Telegram 投递延迟",
+                            f"消息：#{message_id}",
+                            f"发布：{posted_at:%H:%M:%S}",
+                            f"转发：{now:%H:%M:%S}",
+                            f"延迟：{self._format_delay_seconds(delay_seconds)}",
+                        ]
+                    )
+                )
+                LOG.warning("Telegram 投递延迟：消息=%s 延迟=%s", message_id, self._format_delay_seconds(delay_seconds))
             LOG.info("已复制频道消息：来源=%s 消息=%s", source_chat_id, message_id)
         except Exception as exc:
             error = str(exc)
@@ -1045,6 +1061,7 @@ class AssistantService:
                 f"运行：{self._format_duration(self.started_at, now)}",
                 f"今日：转发{stats.success_count}条/失败{stats.failure_count}条",
                 f"今日纠错：删除{moderation_stats.deleted_count}条",
+                self._delivery_delay_line(now),
                 f"最近：{recent}",
             ]
         )
@@ -1068,9 +1085,28 @@ class AssistantService:
                 f"报表群：{self._report_group_status_text()}",
                 f"简报频道：{self._report_channel_status_text()}",
                 f"今日：转发{stats.success_count}条/失败{stats.failure_count}条",
+                self._delivery_delay_line(now),
                 f"最近：{recent}",
             ]
         )
+
+    def _delivery_delay_line(self, now: datetime) -> str:
+        stats = self.store.delivery_delay_stats_between(now - timedelta(hours=24), now)
+        if stats.count == 0:
+            return "延迟：24小时暂无数据"
+        return (
+            f"延迟：24小时{stats.count}条 "
+            f"中位{self._format_delay_seconds(stats.median)} "
+            f"最大{self._format_delay_seconds(stats.max)}"
+        )
+
+    @staticmethod
+    def _format_delay_seconds(seconds: float) -> str:
+        total = max(0, int(round(seconds)))
+        if total < 60:
+            return f"{total:.1f}秒"
+        minutes, remaining = divmod(total, 60)
+        return f"{minutes}分{remaining}秒"
 
     def _watchdog_status_text(self, now: datetime) -> str:
         if self.store.path == ":memory:":

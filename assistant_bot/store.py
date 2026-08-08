@@ -32,6 +32,14 @@ class ModerationStats:
     protected_count: int
 
 
+@dataclass(frozen=True)
+class DeliveryDelayStats:
+    count: int
+    median: float
+    p95: float
+    max: float
+
+
 class EventStore:
     def __init__(self, path: str | Path):
         self.path = str(path)
@@ -350,6 +358,34 @@ class EventStore:
             active_day_count=int(active_days["count"] or 0),
         )
 
+    def delivery_delay_stats_between(self, start: datetime, end: datetime) -> DeliveryDelayStats:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT ce.created_at_ts - mp.posted_at_ts AS delay_seconds
+                FROM copy_events AS ce
+                JOIN moderation_posts AS mp
+                    ON mp.source_chat_id = ce.source_chat_id
+                    AND mp.source_message_id = ce.source_message_id
+                WHERE ce.ok = 1
+                  AND ce.created_at_ts >= ?
+                  AND ce.created_at_ts < ?
+                  AND ce.created_at_ts >= mp.posted_at_ts
+                """,
+                (start.timestamp(), end.timestamp()),
+            ).fetchall()
+        delays = sorted(float(row["delay_seconds"]) for row in rows if row["delay_seconds"] is not None)
+        if not delays:
+            return DeliveryDelayStats(0, 0.0, 0.0, 0.0)
+        midpoint = len(delays) // 2
+        median = (
+            delays[midpoint]
+            if len(delays) % 2 == 1
+            else (delays[midpoint - 1] + delays[midpoint]) / 2.0
+        )
+        p95_index = min(len(delays) - 1, int(0.95 * (len(delays) - 1)))
+        return DeliveryDelayStats(len(delays), median, delays[p95_index], delays[-1])
+
     def failure_summary_between(self, start: datetime, end: datetime, limit: int = 3) -> list[dict]:
         with self._lock:
             rows = self._conn.execute(
@@ -619,7 +655,7 @@ class EventStore:
             )
         return True
 
-    def backup_database(self, at: datetime, keep_days: int = 7) -> str | None:
+    def backup_database(self, at: datetime, keep_days: int = 7, keep_pre_backups: int = 10) -> str | None:
         if self.path == ":memory:":
             return None
         db_path = Path(self.path)
@@ -633,8 +669,14 @@ class EventStore:
             finally:
                 backup_conn.close()
 
-        backups = sorted(backup_dir.glob("assistant_*.sqlite3"))
-        for old_backup in backups[:-max(1, int(keep_days))]:
+        daily_backups = sorted(backup_dir.glob("assistant_????????.sqlite3"))
+        pre_backups = sorted(backup_dir.glob("assistant_pre_*.sqlite3"))
+        for old_backup in daily_backups[:-max(1, int(keep_days))]:
+            try:
+                old_backup.unlink()
+            except OSError:
+                pass
+        for old_backup in pre_backups[:-max(1, int(keep_pre_backups))]:
             try:
                 old_backup.unlink()
             except OSError:

@@ -20,6 +20,15 @@ class MainLoggingTests(unittest.TestCase):
         self.assertFalse(main_module.should_pause_after_poll([{"update_id": 1}]))
         self.assertTrue(main_module.should_pause_after_poll([]))
 
+    def test_background_check_runs_only_when_interval_is_due(self):
+        self.assertTrue(main_module.should_run_interval_check(100, 130, 30))
+        self.assertFalse(main_module.should_run_interval_check(100, 120, 30))
+        self.assertTrue(main_module.should_run_interval_check(None, 0, 30))
+
+    def test_background_check_intervals_are_fixed(self):
+        self.assertEqual(main_module.MODERATION_CHECK_INTERVAL_SECONDS, 30)
+        self.assertEqual(main_module.REPORT_CHECK_INTERVAL_SECONDS, 60)
+
     def test_polling_requests_reaction_and_callback_updates(self):
         self.assertIn("message_reaction_count", main_module.ALLOWED_UPDATES)
         self.assertIn("callback_query", main_module.ALLOWED_UPDATES)

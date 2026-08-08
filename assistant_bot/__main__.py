@@ -16,6 +16,8 @@ from .telegram_api import TelegramAPI, TelegramAPIError
 
 ALLOWED_UPDATES = ["message", "channel_post", "my_chat_member", "message_reaction_count", "callback_query"]
 LOG_TIMEZONE = ZoneInfo("Asia/Shanghai")
+MODERATION_CHECK_INTERVAL_SECONDS = 30
+REPORT_CHECK_INTERVAL_SECONDS = 60
 
 
 class ChinaTimeFormatter(logging.Formatter):
@@ -37,6 +39,12 @@ def setup_logging() -> None:
 
 def should_pause_after_poll(updates: list[dict]) -> bool:
     return len(updates) == 0
+
+
+def should_run_interval_check(last_run, now, interval_seconds) -> bool:
+    if last_run is None:
+        return True
+    return now - last_run >= interval_seconds
 
 
 def main() -> int:
@@ -75,6 +83,8 @@ def main() -> int:
     service.verify_source_reactions()
 
     offset = store.get_offset()
+    last_moderation_check = time.monotonic() - MODERATION_CHECK_INTERVAL_SECONDS
+    last_report_check = time.monotonic() - REPORT_CHECK_INTERVAL_SECONDS
     while True:
         try:
             updates = api.get_updates(offset=offset, timeout=config.poll_timeout, allowed_updates=ALLOWED_UPDATES)
@@ -82,8 +92,13 @@ def main() -> int:
                 service.handle_update(update)
                 offset = store.get_offset()
                 heartbeat.touch()
-            service.run_due_moderations()
-            service.run_due_reports()
+            loop_now = time.monotonic()
+            if should_run_interval_check(last_moderation_check, loop_now, MODERATION_CHECK_INTERVAL_SECONDS):
+                service.run_due_moderations()
+                last_moderation_check = loop_now
+            if should_run_interval_check(last_report_check, loop_now, REPORT_CHECK_INTERVAL_SECONDS):
+                service.run_due_reports()
+                last_report_check = loop_now
             if should_pause_after_poll(updates):
                 time.sleep(config.poll_interval)
         except KeyboardInterrupt:

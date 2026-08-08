@@ -258,6 +258,15 @@ class AssistantServiceTests(unittest.TestCase):
         stats = self.store.stats_between(datetime(2026, 7, 10, 0, 0, tzinfo=TZ), datetime(2026, 7, 11, 0, 0, tzinfo=TZ))
         self.assertEqual(stats.success_count, 1)
 
+    def test_delayed_channel_post_alerts_owner(self):
+        self.make_service()
+
+        self.send_source_post(message_id=61, at=datetime(2026, 7, 10, 11, 58, tzinfo=TZ))
+
+        self.assertEqual(len(self.api.sent), 1)
+        self.assertEqual(self.api.sent[0][0], 42)
+        self.assertIn("投递延迟", self.api.sent[0][1])
+
     def test_owner_reply_shan_deletes_source_and_keeps_private_copy(self):
         self.make_service()
         self.send_source_post()
@@ -729,7 +738,8 @@ class AssistantServiceTests(unittest.TestCase):
 
         post = self.store.get_moderation_post("-1001", 55)
         self.assertEqual(post["status"], "watching")
-        self.assertEqual(self.api.sent, [])
+        self.assertEqual(len(self.api.sent), 1)
+        self.assertIn("投递延迟", self.api.sent[0][1])
 
     def test_pending_post_older_than_one_hour_is_cancelled_with_correct_reason(self):
         self.make_service()
@@ -1998,6 +2008,17 @@ class AssistantServiceTests(unittest.TestCase):
         text = self.service.check_text()
 
         self.assertIn("简报频道：异常", text)
+
+    def test_status_includes_24h_delivery_latency(self):
+        self.make_service()
+        self.store.record_moderation_post("-1001", "Source", 1, datetime(2026, 7, 10, 0, 58, tzinfo=TZ))
+        self.store.record_copy_success("-1001", "Source", 1, "42", 9, datetime(2026, 7, 10, 1, 0, tzinfo=TZ))
+
+        text = self.service.status_text()
+
+        self.assertIn("延迟：24小时1条", text)
+        self.assertIn("中位2分0秒", text)
+        self.assertIn("最大2分0秒", text)
 
     def test_check_command_reports_watchdog_status_from_status_file(self):
         temp_dir = tempfile.TemporaryDirectory()

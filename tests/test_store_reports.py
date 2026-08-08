@@ -332,6 +332,36 @@ class StoreAndReportTests(unittest.TestCase):
         self.assertEqual(deleted, 1)
         self.assertEqual(stats.success_count, 1)
 
+    def test_store_computes_delivery_delay_stats(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EventStore(Path(tmp) / "assistant.sqlite3")
+            try:
+                store.record_moderation_post(
+                    "-1001",
+                    "Source",
+                    10,
+                    datetime(2026, 7, 10, 1, 0, tzinfo=TZ),
+                )
+                store.record_copy_success(
+                    "-1001",
+                    "Source",
+                    10,
+                    "42",
+                    99,
+                    datetime(2026, 7, 10, 1, 2, tzinfo=TZ),
+                )
+                stats = store.delivery_delay_stats_between(
+                    datetime(2026, 7, 10, 0, 0, tzinfo=TZ),
+                    datetime(2026, 7, 10, 2, 0, tzinfo=TZ),
+                )
+            finally:
+                store.close()
+
+        self.assertEqual(stats.count, 1)
+        self.assertEqual(stats.median, 120.0)
+        self.assertEqual(stats.p95, 120.0)
+        self.assertEqual(stats.max, 120.0)
+
     def test_store_backs_up_database_and_keeps_recent_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "assistant.sqlite3"
@@ -353,6 +383,35 @@ class StoreAndReportTests(unittest.TestCase):
             self.assertIsNotNone(second_backup)
             backups = sorted((db_path.parent / "backups").glob("assistant_*.sqlite3"))
             self.assertLessEqual(len(backups), 7)
+
+    def test_backup_retention_separates_daily_and_pre_upgrade_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "assistant.sqlite3"
+            store = EventStore(db_path)
+            try:
+                store.backup_database(
+                    datetime(2026, 7, 1, 12, 0, tzinfo=TZ),
+                    keep_days=7,
+                    keep_pre_backups=2,
+                )
+                backup_dir = db_path.parent / "backups"
+                for day in range(1, 10):
+                    (backup_dir / f"assistant_2026070{day}.sqlite3").write_text("daily", encoding="utf-8")
+                for day in range(1, 6):
+                    (backup_dir / f"assistant_pre_2026070{day}.sqlite3").write_text("pre", encoding="utf-8")
+                store.backup_database(
+                    datetime(2026, 7, 11, 12, 0, tzinfo=TZ),
+                    keep_days=7,
+                    keep_pre_backups=2,
+                )
+            finally:
+                store.close()
+
+            backups = db_path.parent / "backups"
+            daily = sorted(backups.glob("assistant_2*.sqlite3"))
+            pre = sorted(backups.glob("assistant_pre_*.sqlite3"))
+            self.assertLessEqual(len(daily), 7)
+            self.assertLessEqual(len(pre), 2)
 
     def test_format_report_uses_polished_forwarding_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
