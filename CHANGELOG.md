@@ -2,6 +2,11 @@
 
 本项目从V0.1.15起使用GitHub Releases保存安装包，Git仓库只保留源码、文档和发布记录。
 
+## [0.1.39] - 2026-08-09
+
+- Assistant Bot watchdog 改用 cgroup CPU 用量采样，避免 `docker stats` 瞬时值漏判；检查间隔从20秒缩短到10秒，连续4次改为连续3次触发重启，约30秒即可判定持续高CPU。
+- 只修改Assistant Bot watchdog，不改主SlowLink、Redis和其他服务。
+
 ## [0.1.38] - 2026-08-09
 
 - 修正升级前备份清理规则：按文件名中的时间戳排序，不再受版本号格式影响，避免误删较新的恢复点。

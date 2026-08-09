@@ -6,9 +6,9 @@ Requires=docker.service
 [Service]
 Type=simple
 Environment=APP_CONTAINER=slowlink_assistant_bot
-Environment=CHECK_INTERVAL=20
+Environment=CHECK_INTERVAL=10
 Environment=CPU_THRESHOLD=85
-Environment=HIGH_COUNT_LIMIT=4
+Environment=HIGH_COUNT_LIMIT=3
 Environment=COOLDOWN_SECONDS=600
 Environment=LOG_FILE=/opt/slowlink_assistant_bot/watchdog.log
 Environment=ENV_FILE=/opt/slowlink_assistant_bot/.env

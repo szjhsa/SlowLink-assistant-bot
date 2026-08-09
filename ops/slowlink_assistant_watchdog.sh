@@ -2,9 +2,9 @@
 set -eu
 
 APP_CONTAINER="${APP_CONTAINER:-slowlink_assistant_bot}"
-CHECK_INTERVAL="${CHECK_INTERVAL:-20}"
+CHECK_INTERVAL="${CHECK_INTERVAL:-10}"
 CPU_THRESHOLD="${CPU_THRESHOLD:-85}"
-HIGH_COUNT_LIMIT="${HIGH_COUNT_LIMIT:-4}"
+HIGH_COUNT_LIMIT="${HIGH_COUNT_LIMIT:-3}"
 COOLDOWN_SECONDS="${COOLDOWN_SECONDS:-600}"
 LOG_FILE="${LOG_FILE:-/opt/slowlink_assistant_bot/watchdog.log}"
 ENV_FILE="${ENV_FILE:-/opt/slowlink_assistant_bot/.env}"
@@ -18,6 +18,9 @@ high_count=0
 stale_count=0
 last_restart=0
 check_count=0
+last_cpu_usage=0
+last_cpu_time=0
+last_cpu_path=""
 
 log() {
   ts="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -85,7 +88,53 @@ CPU：${restart_cpu}%
 }
 
 container_cpu() {
-  docker stats --no-stream --format '{{.CPUPerc}}' "$APP_CONTAINER" 2>/dev/null | tr -d '%' | awk '{printf "%.0f", $1}'
+  cpu=""
+  pid="$(docker inspect -f '{{.State.Pid}}' "$APP_CONTAINER" 2>/dev/null || true)"
+  case "$pid" in
+    ''|*[!0-9]*|0)
+      cpu="$(docker stats --no-stream --format '{{.CPUPerc}}' "$APP_CONTAINER" 2>/dev/null | tr -d '%' | awk '{printf "%.0f", $1}')"
+      [ -n "$cpu" ] || return 1
+      last_cpu_path=""
+      printf '%s' "$cpu"
+      return 0
+      ;;
+  esac
+
+  cgroup_rel="$(awk -F: '$1 == "0" {print $3; exit}' "/proc/$pid/cgroup" 2>/dev/null || true)"
+  usage_file="/sys/fs/cgroup${cgroup_rel}/cpu.stat"
+  if [ -z "$cgroup_rel" ] || [ ! -r "$usage_file" ]; then
+    cpu="$(docker stats --no-stream --format '{{.CPUPerc}}' "$APP_CONTAINER" 2>/dev/null | tr -d '%' | awk '{printf "%.0f", $1}')"
+    [ -n "$cpu" ] || return 1
+    last_cpu_path=""
+    printf '%s' "$cpu"
+    return 0
+  fi
+
+  usage="$(awk '$1 == "usage_usec" {print $2; exit}' "$usage_file" 2>/dev/null || true)"
+  now="$(date +%s)"
+  case "$usage:$now" in
+    *[!0-9:]*|:*) return 1 ;;
+  esac
+
+  if [ "$usage_file" != "$last_cpu_path" ] || [ "$last_cpu_usage" -eq 0 ] || [ "$usage" -lt "$last_cpu_usage" ]; then
+    last_cpu_path="$usage_file"
+    last_cpu_usage="$usage"
+    last_cpu_time="$now"
+    cpu=0
+    printf '%s' "$cpu"
+    return 0
+  fi
+
+  elapsed=$((now - last_cpu_time))
+  if [ "$elapsed" -le 0 ]; then
+    return 1
+  fi
+  delta=$((usage - last_cpu_usage))
+  denominator=$((elapsed * 10000))
+  cpu=$(((delta + denominator / 2) / denominator))
+  last_cpu_usage="$usage"
+  last_cpu_time="$now"
+  printf '%s' "$cpu"
 }
 
 heartbeat_age() {
