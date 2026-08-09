@@ -168,6 +168,43 @@ class StoreAndReportTests(unittest.TestCase):
         self.assertIsNone(wrong_owner)
         self.assertIsNone(unknown_message)
 
+    def test_copy_success_key_blocks_duplicate_and_survives_reopen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "assistant.sqlite3"
+            store = EventStore(db_path)
+            try:
+                store.record_copy_success("-1001", "source", 10, "42", 99, datetime(2026, 7, 10, 1, 0, tzinfo=TZ))
+                store.record_copy_failure("-1001", "source", 11, "42", "bad request", datetime(2026, 7, 10, 2, 0, tzinfo=TZ))
+
+                self.assertTrue(store.copy_success_exists("-1001", 10, "42"))
+                self.assertFalse(store.copy_success_exists("-1001", 11, "42"))
+                self.assertFalse(store.copy_success_exists("-1001", 10, "43"))
+            finally:
+                store.close()
+
+            reopened = EventStore(db_path)
+            try:
+                self.assertTrue(reopened.copy_success_exists("-1001", 10, "42"))
+            finally:
+                reopened.close()
+
+    def test_copy_success_keys_are_backfilled_from_existing_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "assistant.sqlite3"
+            store = EventStore(db_path)
+            try:
+                store.record_copy_success("-1001", "source", 10, "42", 99, datetime(2026, 7, 10, 1, 0, tzinfo=TZ))
+                store._conn.execute("DELETE FROM copy_success_keys")
+                store._conn.commit()
+            finally:
+                store.close()
+
+            reopened = EventStore(db_path)
+            try:
+                self.assertTrue(reopened.copy_success_exists("-1001", 10, "42"))
+            finally:
+                reopened.close()
+
     def test_store_collects_first_last_and_peak_activity(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = EventStore(Path(tmp) / "assistant.sqlite3")

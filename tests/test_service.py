@@ -10,7 +10,7 @@ from assistant_bot import __version__
 from assistant_bot.config import BotConfig
 from assistant_bot.menu import cover_panel_keyboard
 from assistant_bot.reports import scheduled_period
-from assistant_bot.service import AssistantService
+from assistant_bot.service import AssistantService, MODERATION_REACTION_CACHE_MAX
 from assistant_bot.store import EventStore
 
 
@@ -36,6 +36,7 @@ class FakeAPI:
         self.chat_info = {}
         self.next_copy_message_id = 900
         self.next_send_message_id = 100
+        self.fail_edit = False
         self.fail_send_for_chats = set()
         self.fail_photo_for_chats = set()
         self.fail_pin = False
@@ -64,6 +65,8 @@ class FakeAPI:
         return {"message_id": self.next_send_message_id}
 
     def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
+        if self.fail_edit:
+            raise RuntimeError("edit failed")
         self.edited.append((chat_id, message_id, text, reply_markup))
         return True
 
@@ -257,6 +260,57 @@ class AssistantServiceTests(unittest.TestCase):
         self.assertEqual(self.api.copied, [(42, -1001, 55)])
         stats = self.store.stats_between(datetime(2026, 7, 10, 0, 0, tzinfo=TZ), datetime(2026, 7, 11, 0, 0, tzinfo=TZ))
         self.assertEqual(stats.success_count, 1)
+
+    def test_duplicate_channel_post_is_not_copied_again(self):
+        self.make_service()
+        self.send_source_post()
+        self.service.handle_update({
+            "update_id": 2,
+            "channel_post": {
+                "message_id": 55,
+                "chat": {"id": -1001, "type": "channel", "title": "Source"},
+                "text": "https://t.me/ShardCatDen/55",
+            },
+        })
+
+        self.assertEqual(self.api.copied, [(42, -1001, 55)])
+        stats = self.store.stats_between(
+            datetime(2026, 7, 10, 0, 0, tzinfo=TZ),
+            datetime(2026, 7, 11, 0, 0, tzinfo=TZ),
+        )
+        self.assertEqual(stats.success_count, 1)
+
+    def test_failed_copy_is_retried_when_update_is_delivered_again(self):
+        self.make_service()
+        original_copy = self.api.copy_message
+        calls = {"count": 0}
+
+        def flaky_copy(chat_id, from_chat_id, message_id):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise RuntimeError("bad request")
+            return original_copy(chat_id, from_chat_id, message_id)
+
+        self.api.copy_message = flaky_copy
+        update = {
+            "update_id": 1,
+            "channel_post": {
+                "message_id": 56,
+                "chat": {"id": -1001, "type": "channel", "title": "Source"},
+                "text": "https://t.me/ShardCatDen/56",
+            },
+        }
+        self.service.handle_update(update)
+        self.service.handle_update({**update, "update_id": 2})
+
+        self.assertEqual(calls["count"], 2)
+        self.assertEqual(self.api.copied, [(42, -1001, 56)])
+        stats = self.store.stats_between(
+            datetime(2026, 7, 10, 0, 0, tzinfo=TZ),
+            datetime(2026, 7, 11, 0, 0, tzinfo=TZ),
+        )
+        self.assertEqual(stats.success_count, 1)
+        self.assertEqual(stats.failure_count, 1)
 
     def test_delayed_channel_post_alerts_owner(self):
         self.make_service()
@@ -460,6 +514,20 @@ class AssistantServiceTests(unittest.TestCase):
         self.assertEqual(self.store.get_moderation_post("-1001", 55)["status"], "deleted")
         self.assertEqual(self.api.edited[-1][1], 777)
         self.assertEqual(self.api.edited[-1][3], {"inline_keyboard": []})
+
+    def test_moderation_notice_reposts_after_edit_failure_and_updates_id(self):
+        self.make_service()
+        self.send_source_post()
+        now = datetime(2026, 7, 10, 12, 0, tzinfo=TZ)
+        self.store.set_moderation_pending("-1001", 55, now + timedelta(minutes=1), now)
+        post = self.store.get_moderation_post("-1001", 55)
+        self.api.fail_edit = True
+
+        self.service._update_moderation_notice(post, "替换通知")
+
+        updated = self.store.get_moderation_post("-1001", 55)
+        self.assertEqual(len(self.api.sent), 1)
+        self.assertEqual(updated["owner_notice_message_id"], self.api.next_send_message_id)
 
     def test_group_current_report_hides_runtime_diagnostics_but_private_keeps_them(self):
         self.make_service()
@@ -667,6 +735,33 @@ class AssistantServiceTests(unittest.TestCase):
         self.assertEqual(post["status"], "watching")
         self.assertEqual(self.api.deleted, [])
         self.assertIn("自动删除已取消", self.api.edited[-1][2])
+
+    def test_reaction_count_arriving_before_post_is_applied(self):
+        self.make_service()
+        self.send_reaction_count(55, thumbs_down=2, update_id=901)
+
+        self.send_source_post(message_id=55)
+
+        post = self.store.get_moderation_post("-1001", 55)
+        self.assertEqual(post["status"], "pending")
+        self.assertEqual(self.api.copied, [(42, -1001, 55)])
+
+    def test_stale_reaction_count_cache_is_not_applied(self):
+        self.make_service()
+        self.send_reaction_count(55, thumbs_down=2, update_id=901)
+        self.service.clock = lambda: datetime(2026, 7, 10, 15, 0, tzinfo=TZ)
+
+        self.send_source_post(message_id=55, at=datetime(2026, 7, 10, 15, 0, tzinfo=TZ))
+
+        post = self.store.get_moderation_post("-1001", 55)
+        self.assertEqual(post["status"], "watching")
+
+    def test_reaction_cache_is_bounded(self):
+        self.make_service()
+        for message_id in range(1, MODERATION_REACTION_CACHE_MAX + 5):
+            self.send_reaction_count(message_id, thumbs_down=2, update_id=1000 + message_id)
+
+        self.assertLessEqual(len(self.service.reaction_count_cache), MODERATION_REACTION_CACHE_MAX)
 
     def test_pending_post_is_deleted_after_one_minute(self):
         self.make_service()
@@ -2102,6 +2197,20 @@ class AssistantServiceTests(unittest.TestCase):
         })
 
         self.assertIn("报表群：异常", self.api.sent[0][1])
+
+    def test_backup_failure_notice_is_rate_limited_hourly(self):
+        self.make_service()
+        with patch.object(self.service.store, "backup_database", side_effect=RuntimeError("disk full")):
+            self.service._backup_database(datetime(2026, 7, 10, 12, 0, tzinfo=TZ))
+            self.service._backup_database(datetime(2026, 7, 10, 12, 30, tzinfo=TZ))
+
+        self.assertEqual(len(self.api.sent), 1)
+        self.assertIsNone(self.service.last_backup_date)
+
+        with patch.object(self.service.store, "backup_database", side_effect=RuntimeError("disk full")):
+            self.service._backup_database(datetime(2026, 7, 10, 13, 1, tzinfo=TZ))
+
+        self.assertEqual(len(self.api.sent), 2)
 
     def test_single_failure_is_recorded_without_owner_notice(self):
         self.make_service()

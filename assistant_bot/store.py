@@ -70,6 +70,28 @@ class EventStore:
             )
             self._conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS copy_success_keys (
+                    source_chat_id TEXT NOT NULL,
+                    source_message_id INTEGER NOT NULL,
+                    target_chat_id TEXT NOT NULL,
+                    first_success_at TEXT NOT NULL,
+                    PRIMARY KEY (source_chat_id, source_message_id, target_chat_id)
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO copy_success_keys (
+                    source_chat_id, source_message_id, target_chat_id, first_success_at
+                )
+                SELECT source_chat_id, source_message_id, target_chat_id, MIN(created_at)
+                FROM copy_events
+                WHERE ok = 1
+                GROUP BY source_chat_id, source_message_id, target_chat_id
+                """
+            )
+            self._conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS sent_reports (
                     period_type TEXT NOT NULL,
                     period_key TEXT NOT NULL,
@@ -190,6 +212,7 @@ class EventStore:
         ok: bool,
         error: str,
         at: datetime,
+        record_success_key: bool = False,
     ) -> None:
         with self._lock, self._conn:
             self._conn.execute(
@@ -211,6 +234,20 @@ class EventStore:
                     at.timestamp(),
                 ),
             )
+            if record_success_key:
+                self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO copy_success_keys (
+                        source_chat_id, source_message_id, target_chat_id, first_success_at
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        str(source_chat_id),
+                        int(source_message_id),
+                        str(target_chat_id),
+                        at.isoformat(),
+                    ),
+                )
 
     def record_copy_success(
         self,
@@ -221,7 +258,17 @@ class EventStore:
         copied_message_id: int | None,
         at: datetime,
     ) -> None:
-        self._insert_event(source_chat_id, source_title, source_message_id, target_chat_id, copied_message_id, True, "", at)
+        self._insert_event(
+            source_chat_id,
+            source_title,
+            source_message_id,
+            target_chat_id,
+            copied_message_id,
+            True,
+            "",
+            at,
+            record_success_key=True,
+        )
 
     def record_copy_failure(
         self,
@@ -233,6 +280,18 @@ class EventStore:
         at: datetime,
     ) -> None:
         self._insert_event(source_chat_id, source_title, source_message_id, target_chat_id, None, False, error[:500], at)
+
+    def copy_success_exists(self, source_chat_id: str, source_message_id: int, target_chat_id: str) -> bool:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT 1 FROM copy_success_keys
+                WHERE source_chat_id = ? AND source_message_id = ? AND target_chat_id = ?
+                LIMIT 1
+                """,
+                (str(source_chat_id), int(source_message_id), str(target_chat_id)),
+            ).fetchone()
+        return row is not None
 
     def get_copy_event_by_target_message(self, target_chat_id: str, copied_message_id: int) -> dict | None:
         with self._lock:

@@ -57,8 +57,11 @@ MODERATION_MIN_DOWNVOTES = 2
 MODERATION_MIN_POOPS = 2
 MODERATION_DELETE_DELAY = timedelta(minutes=1)
 MODERATION_POST_MAX_AGE = timedelta(hours=1)
+MODERATION_REACTION_CACHE_MAX = 500
+MODERATION_REACTION_CACHE_TTL = timedelta(hours=2)
 MODERATION_AUTO_DELETE_LIMIT = 4
 MODERATION_AUTO_DELETE_WINDOW = timedelta(minutes=10)
+BACKUP_FAILURE_NOTICE_COOLDOWN = timedelta(hours=1)
 GROUP_COMMAND_REPLY_DELETE_DELAY_SECONDS = 45
 OWNER_REPLY_DELETE_COMMANDS = {"删", "删除", "已删除"}
 TELEGRAM_POST_LINK_RE = re.compile(
@@ -92,6 +95,8 @@ class AssistantService:
         self.unauthorized_chat_notice_times: dict[str, datetime] = {}
         self.last_cleanup_date: date | None = None
         self.last_backup_date: date | None = None
+        self.last_backup_failure_notice_at: datetime | None = None
+        self.reaction_count_cache: dict[tuple[str, int], dict[str, Any]] = {}
         self.cover_upload_deadline: datetime | None = None
 
     def _now(self) -> datetime:
@@ -172,6 +177,9 @@ class AssistantService:
         message_id = int(message.get("message_id") or 0)
         if not source_chat_id or not message_id:
             return
+        if self.store.copy_success_exists(source_chat_id, message_id, str(self.config.owner_user_id)):
+            LOG.info("跳过重复频道消息：来源=%s 消息=%s", source_chat_id, message_id)
+            return
         if "pinned_message" in message:
             LOG.info("跳过频道置顶通知：来源=%s 消息=%s", source_title, message_id)
             return
@@ -186,6 +194,7 @@ class AssistantService:
         if int(message.get("date") or 0) <= 0:
             posted_at = self._now()
         self.store.record_moderation_post(source_chat_id, source_title, message_id, posted_at)
+        self._merge_cached_reaction_count(source_chat_id, message_id)
 
         try:
             result = self.api.copy_message(self.config.owner_user_id, int(source_chat_id), message_id)
@@ -224,6 +233,7 @@ class AssistantService:
             return
         post = self.store.get_moderation_post(source_chat_id, message_id)
         if not post:
+            self._cache_reaction_count(source_chat_id, message_id, update.get("reactions") or [], self._now())
             return
 
         now = self._now()
@@ -285,6 +295,46 @@ class AssistantService:
             thumbs_down,
             poop_count,
             int(MODERATION_DELETE_DELAY.total_seconds()),
+        )
+
+    def _cache_reaction_count(self, source_chat_id: str, message_id: int, reactions: list[dict], at: datetime) -> None:
+        self.reaction_count_cache[(source_chat_id, message_id)] = {
+            "reactions": reactions,
+            "received_at": at,
+        }
+        self._prune_reaction_count_cache(at)
+
+    def _prune_reaction_count_cache(self, at: datetime) -> None:
+        cutoff = at - MODERATION_REACTION_CACHE_TTL
+        for key, entry in list(self.reaction_count_cache.items()):
+            if entry["received_at"] < cutoff:
+                del self.reaction_count_cache[key]
+        overflow = len(self.reaction_count_cache) - MODERATION_REACTION_CACHE_MAX
+        if overflow > 0:
+            oldest_keys = sorted(
+                self.reaction_count_cache,
+                key=lambda key: self.reaction_count_cache[key]["received_at"],
+            )[:overflow]
+            for key in oldest_keys:
+                del self.reaction_count_cache[key]
+
+    def _merge_cached_reaction_count(self, source_chat_id: str, message_id: int) -> None:
+        key = (source_chat_id, message_id)
+        entry = self.reaction_count_cache.pop(key, None)
+        if not entry:
+            return
+        now = self._now()
+        if now - entry["received_at"] > MODERATION_REACTION_CACHE_TTL:
+            return
+        self._handle_reaction_count(
+            {
+                "chat": {
+                    "id": int(source_chat_id) if str(source_chat_id).lstrip("-").isdigit() else source_chat_id,
+                    "type": "channel",
+                },
+                "message_id": message_id,
+                "reactions": entry["reactions"],
+            }
         )
 
     def _handle_callback_query(self, query: dict[str, Any]) -> None:
@@ -553,7 +603,15 @@ class AssistantService:
                 return
             except Exception:
                 pass
-        self._send_owner_notice(text)
+        result = self._send_owner_notice(text)
+        notice_message_id = int((result or {}).get("message_id") or 0)
+        if notice_message_id:
+            self.store.set_moderation_notice(
+                str(post.get("source_chat_id") or ""),
+                int(post.get("source_message_id") or 0),
+                notice_message_id,
+                self._now(),
+            )
 
     def _complete_deleted_moderation(
         self,
@@ -659,11 +717,11 @@ class AssistantService:
                 continue
             self._automatic_delete_or_protect(post, "auto", now)
 
-    def _send_owner_notice(self, text: str) -> None:
+    def _send_owner_notice(self, text: str) -> dict | None:
         try:
-            self.api.send_message(self.config.owner_user_id, text)
+            return self.api.send_message(self.config.owner_user_id, text)
         except Exception:
-            pass
+            return None
 
     @staticmethod
     def _is_missing_source_error(error: Exception) -> bool:
@@ -1521,11 +1579,17 @@ class AssistantService:
         try:
             backup_path = self.store.backup_database(now)
             self.last_backup_date = now.date()
+            self.last_backup_failure_notice_at = None
             if backup_path:
                 LOG.info("数据库备份完成：路径=%s", backup_path)
         except Exception as exc:
             LOG.warning("数据库备份失败：原因=%s", exc)
-            self._send_owner_notice(f"⚠️数据库备份失败\n原因：{exc}")
+            if (
+                self.last_backup_failure_notice_at is None
+                or now - self.last_backup_failure_notice_at >= BACKUP_FAILURE_NOTICE_COOLDOWN
+            ):
+                self.last_backup_failure_notice_at = now
+                self._send_owner_notice(f"⚠️数据库备份失败\n原因：{exc}")
 
     def _cleanup_old_events(self, now: datetime) -> None:
         if self.last_cleanup_date == now.date():
