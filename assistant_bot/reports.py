@@ -31,7 +31,11 @@ COMPACT_REPORT_TITLES = {
 }
 
 
-def format_display_time(value: str | datetime, reference: datetime) -> str:
+def format_display_time(
+    value: str | datetime,
+    reference: datetime,
+    style: str = "auto",
+) -> str:
     if value == "-":
         return "暂无"
     if isinstance(value, datetime):
@@ -48,6 +52,10 @@ def format_display_time(value: str | datetime, reference: datetime) -> str:
         else:
             event_time = event_time.astimezone(reference.tzinfo)
 
+    if style == "time":
+        return event_time.strftime("%H:%M")
+    if style == "date":
+        return event_time.strftime("%m-%d %H:%M")
     if event_time.date() == reference.date():
         return event_time.strftime("%H:%M")
     return event_time.strftime("%m-%d %H:%M")
@@ -90,23 +98,8 @@ def format_period_label(period: Period) -> str:
 
 
 def _format_report_time(value: str | datetime, period: Period, reference: datetime) -> str:
-    if value == "-":
-        return "暂无"
-    if isinstance(value, datetime):
-        event_time = value
-    else:
-        try:
-            event_time = datetime.fromisoformat(str(value))
-        except ValueError:
-            return str(value) if value else "暂无"
-    if reference.tzinfo is not None:
-        if event_time.tzinfo is None:
-            event_time = event_time.replace(tzinfo=reference.tzinfo)
-        else:
-            event_time = event_time.astimezone(reference.tzinfo)
-    if period.kind == "daily":
-        return event_time.strftime("%H:%M")
-    return event_time.strftime("%m-%d %H:%M")
+    style = "time" if period.kind == "daily" else "date"
+    return format_display_time(value, reference, style=style)
 
 
 def _format_peak_hour(hour: int) -> str:

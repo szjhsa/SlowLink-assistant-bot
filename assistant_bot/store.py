@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,6 +9,14 @@ from threading import RLock
 
 
 STATISTICS_COVERAGE_STATE_KEY = "statistics_coverage_started_at"
+BACKUP_TIMESTAMP_RE = re.compile(r"(?:^|_)(\d{8})(?:_(\d{6}))?\.sqlite3$")
+
+
+def _backup_timestamp(path: Path) -> str:
+    match = BACKUP_TIMESTAMP_RE.search(path.name)
+    if not match:
+        return ""
+    return match.group(1) + (match.group(2) or "000000")
 
 
 @dataclass(frozen=True)
@@ -728,8 +737,22 @@ class EventStore:
             finally:
                 backup_conn.close()
 
-        daily_backups = sorted(backup_dir.glob("assistant_????????.sqlite3"))
-        pre_backups = sorted(backup_dir.glob("assistant_pre_*.sqlite3"))
+        daily_backups = sorted(
+            (
+                path
+                for path in backup_dir.glob("assistant_????????.sqlite3")
+                if _backup_timestamp(path)
+            ),
+            key=lambda path: (_backup_timestamp(path), path.name),
+        )
+        pre_backups = sorted(
+            (
+                path
+                for path in backup_dir.glob("assistant_pre_*.sqlite3")
+                if _backup_timestamp(path)
+            ),
+            key=lambda path: (_backup_timestamp(path), path.name),
+        )
         for old_backup in daily_backups[:-max(1, int(keep_days))]:
             try:
                 old_backup.unlink()

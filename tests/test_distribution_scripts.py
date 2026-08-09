@@ -232,6 +232,12 @@ write_updated_env "$INPUT_ENV" "$OUTPUT_ENV"
         self.assertIn('"$INSTALL_DIR/uninstall.sh"', text)
         self.assertIn("trap 'rm -f \"$tmp\"' 0", text)
 
+    def test_manage_backup_uses_shared_retention_defaults(self):
+        text = self.read_required("manage.sh")
+
+        self.assertIn("p=s.backup_database(datetime.now().astimezone())", text)
+        self.assertNotIn("keep_days=30", text)
+
     def test_uninstall_script_supports_one_command_and_protected_purge(self):
         text = self.read_required("uninstall.sh")
 

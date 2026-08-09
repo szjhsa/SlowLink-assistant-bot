@@ -63,7 +63,7 @@ case "$1" in
     sh "$tmp" --update
     ;;
   backup)
-    docker exec "$CONTAINER" python -c "from datetime import datetime; from pathlib import Path; from assistant_bot.config import BotConfig; from assistant_bot.store import EventStore; c=BotConfig.load(); s=EventStore(c.data_path); p=s.backup_database(datetime.now().astimezone(), keep_days=30); s.close(); print(p or '无需备份')"
+    docker exec "$CONTAINER" python -c "from datetime import datetime; from pathlib import Path; from assistant_bot.config import BotConfig; from assistant_bot.store import EventStore; c=BotConfig.load(); s=EventStore(c.data_path); p=s.backup_database(datetime.now().astimezone()); s.close(); print(p or '无需备份')"
     ;;
   uninstall)
     exec "$INSTALL_DIR/uninstall.sh"

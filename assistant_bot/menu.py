@@ -3,13 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from . import __version__
-
-
-REPORT_KIND_LABELS = {
-    "daily": "日报",
-    "weekly": "周报",
-    "monthly": "月报",
-}
+from .reports import REPORT_NAMES as REPORT_KIND_LABELS
 
 REPORT_DESTINATION_LABELS = {
     "group": "报表群",

@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -449,6 +449,65 @@ class StoreAndReportTests(unittest.TestCase):
             pre = sorted(backups.glob("assistant_pre_*.sqlite3"))
             self.assertLessEqual(len(daily), 7)
             self.assertLessEqual(len(pre), 2)
+
+    def test_backup_retention_sorts_pre_upgrade_files_by_timestamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "assistant.sqlite3"
+            store = EventStore(db_path)
+            try:
+                store.backup_database(
+                    datetime(2026, 7, 1, 12, 0, tzinfo=TZ),
+                    keep_days=7,
+                    keep_pre_backups=2,
+                )
+                backup_dir = db_path.parent / "backups"
+                for name in (
+                    "assistant_pre_v0.1.9_20260709_000000.sqlite3",
+                    "assistant_pre_v0_1_10_20260710_000000.sqlite3",
+                    "assistant_pre_channel_cleanup_20260711_000000.sqlite3",
+                    "assistant_pre_20260712.sqlite3",
+                ):
+                    (backup_dir / name).write_text("pre", encoding="utf-8")
+                store.backup_database(
+                    datetime(2026, 7, 13, 12, 0, tzinfo=TZ),
+                    keep_days=7,
+                    keep_pre_backups=2,
+                )
+            finally:
+                store.close()
+
+            remaining = sorted(
+                path.name for path in (db_path.parent / "backups").glob("assistant_pre_*.sqlite3")
+            )
+            self.assertEqual(
+                remaining,
+                [
+                    "assistant_pre_20260712.sqlite3",
+                    "assistant_pre_channel_cleanup_20260711_000000.sqlite3",
+                ],
+            )
+
+    def test_report_kind_labels_use_shared_report_names(self):
+        from assistant_bot.menu import REPORT_KIND_LABELS
+        from assistant_bot.reports import REPORT_NAMES
+
+        self.assertEqual(REPORT_KIND_LABELS, REPORT_NAMES)
+
+    def test_report_time_helpers_share_formatting_rules(self):
+        from assistant_bot.reports import Period, _format_report_time, format_display_time
+
+        value = datetime(2026, 7, 10, 12, 0, tzinfo=TZ)
+        reference = datetime(2026, 7, 10, 15, 0, tzinfo=TZ)
+        daily = Period("daily", reference.replace(hour=0, minute=0), reference.replace(hour=0, minute=0) + timedelta(days=1))
+        weekly = Period(
+            "weekly",
+            datetime(2026, 7, 6, 0, 0, tzinfo=TZ),
+            datetime(2026, 7, 13, 0, 0, tzinfo=TZ),
+        )
+
+        self.assertEqual(_format_report_time(value, daily, reference), "12:00")
+        self.assertEqual(_format_report_time(value, weekly, reference), "07-10 12:00")
+        self.assertEqual(format_display_time(value, reference), "12:00")
 
     def test_format_report_uses_polished_forwarding_copy(self):
         with tempfile.TemporaryDirectory() as tmp:

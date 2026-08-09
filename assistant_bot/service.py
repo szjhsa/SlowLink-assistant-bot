@@ -1103,48 +1103,56 @@ class AssistantService:
             return "已配置"
         return "异常"
 
+    def _report_destination_lines(self) -> list[str]:
+        return [
+            f"源频道：{len(self.config.source_channel_refs)}个",
+            f"报表群：{self._report_group_status_text()}",
+            f"简报频道：{self._report_channel_status_text()}",
+        ]
+
+    def _today_forward_line(self, now: datetime) -> str:
+        today = manual_period("daily", now)
+        stats = self.store.stats_between(today.start, today.end)
+        return f"今日：转发{stats.success_count}条/失败{stats.failure_count}条"
+
+    def _recent_line(self, now: datetime) -> str:
+        today = manual_period("daily", now)
+        stats = self.store.stats_between(today.start, today.end)
+        return f"最近：{format_display_time(stats.last_success_at, now)}"
+
     def status_text(self) -> str:
         now = self._now()
         today = manual_period("daily", now)
-        stats = self.store.stats_between(today.start, today.end)
         moderation_stats = self.store.moderation_stats_between(today.start, today.end)
-        recent = format_display_time(stats.last_success_at, now)
         return "\n".join(
             [
                 "✅运行状态",
                 f"版本：{__version__}",
-                f"源频道：{len(self.config.source_channel_refs)}个",
-                f"报表群：{self._report_group_status_text()}",
-                f"简报频道：{self._report_channel_status_text()}",
+                *self._report_destination_lines(),
                 f"运行：{self._format_duration(self.started_at, now)}",
-                f"今日：转发{stats.success_count}条/失败{stats.failure_count}条",
+                self._today_forward_line(now),
                 f"今日纠错：删除{moderation_stats.deleted_count}条",
                 self._delivery_delay_line(now),
-                f"最近：{recent}",
+                self._recent_line(now),
             ]
         )
 
     def check_text(self) -> str:
         now = self._now()
-        today = manual_period("daily", now)
-        stats = self.store.stats_between(today.start, today.end)
         try:
             db_ok = self.store.health_check(now)
         except Exception:
             db_ok = False
-        recent = format_display_time(stats.last_success_at, now)
         return "\n".join(
             [
                 "✅自检完成",
                 "Bot：正常",
                 f"数据库：{'正常' if db_ok else '异常'}",
                 f"守护：{self._watchdog_status_text(now)}",
-                f"源频道：{len(self.config.source_channel_refs)}个",
-                f"报表群：{self._report_group_status_text()}",
-                f"简报频道：{self._report_channel_status_text()}",
-                f"今日：转发{stats.success_count}条/失败{stats.failure_count}条",
+                *self._report_destination_lines(),
+                self._today_forward_line(now),
                 self._delivery_delay_line(now),
-                f"最近：{recent}",
+                self._recent_line(now),
             ]
         )
 
