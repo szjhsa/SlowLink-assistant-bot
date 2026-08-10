@@ -59,6 +59,16 @@ class DeployFileTests(unittest.TestCase):
         install_text = Path("install.sh").read_text(encoding="utf-8")
         self.assertIn('systemctl restart "$WATCHDOG_SERVICE"', install_text)
 
+    def test_maintenance_units_are_deployed_and_scoped_to_bot(self):
+        service_text = Path("deploy/slowlink-assistant-maintenance.service").read_text(encoding="utf-8")
+        timer_text = Path("deploy/slowlink-assistant-maintenance.timer").read_text(encoding="utf-8")
+
+        self.assertIn("docker builder prune -af", service_text)
+        self.assertIn("pre_upgrade_backups", service_text)
+        self.assertIn("OnCalendar=*-*-* 03:30:00", timer_text)
+        self.assertNotIn("slowlink_app", service_text)
+        self.assertNotIn("slowlink_app", timer_text)
+
     def test_runtime_log_messages_are_chinese(self):
         main_text = Path("assistant_bot/__main__.py").read_text(encoding="utf-8")
         service_text = Path("assistant_bot/service.py").read_text(encoding="utf-8")

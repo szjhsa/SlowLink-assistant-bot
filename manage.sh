@@ -5,6 +5,7 @@ REPO="suzijin876-lgtm/slowlink-assistant-bot"
 INSTALL_DIR="/opt/slowlink_assistant_bot"
 CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
+MAINTENANCE_TIMER="slowlink-assistant-maintenance.timer"
 
 die() {
   printf '[管理失败] %s\n' "$*" >&2
@@ -20,6 +21,7 @@ usage() {
   restart    重启Assistant Bot
   update     更新到最新GitHub Release
   backup     手动备份SQLite数据库
+  maintenance 清理构建缓存和90天前旧版备份
   uninstall  停止并卸载服务，保留配置和数据
   purge      永久删除程序、配置和数据
 EOF
@@ -64,6 +66,11 @@ case "$1" in
     ;;
   backup)
     docker exec "$CONTAINER" python -c "from datetime import datetime; from pathlib import Path; from assistant_bot.config import BotConfig; from assistant_bot.store import EventStore; c=BotConfig.load(); s=EventStore(c.data_path); p=s.backup_database(datetime.now().astimezone()); s.close(); print(p or '无需备份')"
+    ;;
+  maintenance)
+    docker builder prune -af >/dev/null 2>&1 || true
+    find "$INSTALL_DIR/data/pre_upgrade_backups" -maxdepth 1 -type f -name 'assistant_pre_*.sqlite3' -mtime +90 -delete 2>/dev/null || true
+    printf '维护清理完成：构建缓存已清理，90天前旧版备份已清理，定时器=%s\n' "$(systemctl is-active "$MAINTENANCE_TIMER" 2>/dev/null || printf 'inactive')"
     ;;
   uninstall)
     exec "$INSTALL_DIR/uninstall.sh"

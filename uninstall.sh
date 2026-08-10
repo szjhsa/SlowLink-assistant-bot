@@ -4,6 +4,8 @@ set -eu
 INSTALL_DIR="/opt/slowlink_assistant_bot"
 CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
+MAINTENANCE_SERVICE="slowlink-assistant-maintenance.service"
+MAINTENANCE_TIMER="slowlink-assistant-maintenance.timer"
 PURGE=0
 
 die() {
@@ -47,6 +49,8 @@ fi
 
 systemctl disable --now "$WATCHDOG_SERVICE" >/dev/null 2>&1 || true
 rm -f -- "/etc/systemd/system/$WATCHDOG_SERVICE"
+systemctl disable --now "$MAINTENANCE_TIMER" >/dev/null 2>&1 || true
+rm -f -- "/etc/systemd/system/$MAINTENANCE_SERVICE" "/etc/systemd/system/$MAINTENANCE_TIMER"
 systemctl daemon-reload >/dev/null 2>&1 || true
 
 if [ -f "$INSTALL_DIR/docker-compose.yml" ]; then

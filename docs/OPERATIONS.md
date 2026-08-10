@@ -1,6 +1,6 @@
 # 运维说明
 
-当前版本：`0.1.39`
+当前版本：`0.1.40`
 
 ## 统一管理入口
 
@@ -52,6 +52,7 @@ sudo /opt/slowlink_assistant_bot/manage.sh logs
 sudo /opt/slowlink_assistant_bot/manage.sh restart
 sudo /opt/slowlink_assistant_bot/manage.sh update
 sudo /opt/slowlink_assistant_bot/manage.sh backup
+sudo /opt/slowlink_assistant_bot/manage.sh maintenance
 sudo /opt/slowlink_assistant_bot/manage.sh uninstall
 ```
 
@@ -211,6 +212,21 @@ CPU 阈值：85%
 - 写入 `/opt/slowlink_assistant_bot/watchdog.log`
 - 更新 `/opt/slowlink_assistant_bot/data/watchdog_status.txt`
 - 调用 Bot API 给 `OWNER_USER_ID` 发送私聊提醒
+
+## 维护清理
+
+更新完成后会自动清理 Docker 构建缓存，并删除超过90天的旧版升级前备份。
+每日 03:30 自动执行维护清理：
+
+```bash
+systemctl status slowlink-assistant-maintenance.timer --no-pager
+```
+
+手动执行维护清理：
+
+```bash
+sudo /opt/slowlink_assistant_bot/manage.sh maintenance
+```
 
 ## 配置变更
 

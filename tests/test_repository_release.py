@@ -139,6 +139,8 @@ class RepositoryReleaseTests(unittest.TestCase):
                 "install.sh",
                 "manage.sh",
                 "uninstall.sh",
+                "deploy/slowlink-assistant-maintenance.service",
+                "deploy/slowlink-assistant-maintenance.timer",
                 "scripts/build_release.py",
             ):
                 self.assertIn(required, full_members)

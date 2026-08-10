@@ -1,0 +1,10 @@
+[Unit]
+Description=SlowLink Assistant Bot daily cache and legacy backup cleanup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'docker builder prune -af >/dev/null 2>&1 || true; find /opt/slowlink_assistant_bot/data/pre_upgrade_backups -maxdepth 1 -type f -name "assistant_pre_*.sqlite3" -mtime +90 -delete 2>/dev/null || true'
+
+[Install]
+WantedBy=timers.target

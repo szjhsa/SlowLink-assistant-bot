@@ -36,6 +36,9 @@ class DistributionScriptTests(unittest.TestCase):
             'find "$INSTALL_DIR/assistant_bot" -type f -exec touch {} +',
             'docker compose build --no-cache assistant_bot',
             'docker compose up -d --no-deps assistant_bot',
+            'docker builder prune -af',
+            'slowlink-assistant-maintenance.timer',
+            'systemctl enable --now "$MAINTENANCE_TIMER"',
             'slowlink_assistant_bot',
             '安装',
         ):
@@ -224,13 +227,16 @@ write_updated_env "$INPUT_ENV" "$OUTPUT_ENV"
         text = self.read_required("manage.sh")
 
         self.assertTrue(text.startswith("#!/bin/sh\nset -eu\n"))
-        for command in ("status", "logs", "restart", "update", "backup", "uninstall", "purge"):
+        for command in ("status", "logs", "restart", "update", "backup", "maintenance", "uninstall", "purge"):
             self.assertIn(f"{command})", text)
         self.assertIn('slowlink_assistant_bot', text)
         self.assertIn('slowlink-assistant-watchdog.service', text)
         self.assertIn('docker compose restart assistant_bot', text)
         self.assertIn('"$INSTALL_DIR/uninstall.sh"', text)
         self.assertIn("trap 'rm -f \"$tmp\"' 0", text)
+        self.assertIn("docker builder prune -af", text)
+        self.assertIn("pre_upgrade_backups", text)
+        self.assertIn("slowlink-assistant-maintenance.timer", text)
 
     def test_manage_backup_uses_shared_retention_defaults(self):
         text = self.read_required("manage.sh")
@@ -246,6 +252,8 @@ write_updated_env "$INPUT_ENV" "$OUTPUT_ENV"
             '/opt/slowlink_assistant_bot',
             'slowlink_assistant_bot',
             'slowlink-assistant-watchdog.service',
+            'slowlink-assistant-maintenance.service',
+            'slowlink-assistant-maintenance.timer',
             '--purge',
             '/dev/tty',
             'PURGE',

@@ -5,6 +5,8 @@ REPO="suzijin876-lgtm/slowlink-assistant-bot"
 INSTALL_DIR="/opt/slowlink_assistant_bot"
 CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
+MAINTENANCE_SERVICE="slowlink-assistant-maintenance.service"
+MAINTENANCE_TIMER="slowlink-assistant-maintenance.timer"
 REQUESTED_VERSION=""
 UPDATE_ONLY=0
 CONFIGURE_ONLY=0
@@ -535,6 +537,8 @@ fi
 chmod 755 "$INSTALL_DIR/install.sh" "$INSTALL_DIR/manage.sh" "$INSTALL_DIR/uninstall.sh" "$INSTALL_DIR/ops/slowlink_assistant_watchdog.sh"
 
 install -m 644 "$INSTALL_DIR/deploy/slowlink-assistant-watchdog.service" "/etc/systemd/system/$WATCHDOG_SERVICE"
+install -m 644 "$INSTALL_DIR/deploy/$MAINTENANCE_SERVICE" "/etc/systemd/system/$MAINTENANCE_SERVICE"
+install -m 644 "$INSTALL_DIR/deploy/$MAINTENANCE_TIMER" "/etc/systemd/system/$MAINTENANCE_TIMER"
 systemctl daemon-reload
 
 cd "$INSTALL_DIR"
@@ -558,6 +562,11 @@ if [ "$healthy" -ne 1 ]; then
   docker logs --tail 120 "$CONTAINER" 2>&1 || true
   die "容器未通过健康检查"
 fi
+
+log "启用每日维护清理"
+systemctl enable --now "$MAINTENANCE_TIMER" >/dev/null 2>&1 || die "维护定时器启用失败"
+docker builder prune -af >/dev/null 2>&1 || true
+find "$INSTALL_DIR/data/pre_upgrade_backups" -maxdepth 1 -type f -name 'assistant_pre_*.sqlite3' -mtime +90 -delete 2>/dev/null || true
 
 systemctl enable "$WATCHDOG_SERVICE" >/dev/null 2>&1 || die "watchdog启用失败"
 systemctl restart "$WATCHDOG_SERVICE" >/dev/null 2>&1 || die "watchdog启动失败"
