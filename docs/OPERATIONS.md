@@ -7,7 +7,7 @@
 Ubuntu和Debian：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/deploy/install.sh | sudo bash
 ```
 
 当前公开仓库无需GitHub Token。安装程序不会覆盖已有`.env`和`data/`。
@@ -47,16 +47,16 @@ SlowLink Assistant Bot 管理
 高级管理命令：
 
 ```bash
-sudo /opt/slowlink_assistant_bot/manage.sh status
-sudo /opt/slowlink_assistant_bot/manage.sh logs
-sudo /opt/slowlink_assistant_bot/manage.sh restart
-sudo /opt/slowlink_assistant_bot/manage.sh update
-sudo /opt/slowlink_assistant_bot/manage.sh backup
-sudo /opt/slowlink_assistant_bot/manage.sh maintenance
-sudo /opt/slowlink_assistant_bot/manage.sh uninstall
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh status
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh logs
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh restart
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh update
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh backup
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh maintenance
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh uninstall
 ```
 
-`manage.sh purge`会永久删除配置和数据库，必须手动输入`PURGE`确认。
+`deploy/manage.sh purge`会永久删除配置和数据库，必须手动输入`PURGE`确认。
 
 ## 服务器路径
 
@@ -225,7 +225,7 @@ systemctl status slowlink-assistant-maintenance.timer --no-pager
 手动执行维护清理：
 
 ```bash
-sudo /opt/slowlink_assistant_bot/manage.sh maintenance
+sudo /opt/slowlink_assistant_bot/deploy/manage.sh maintenance
 ```
 
 ## 配置变更
@@ -233,7 +233,7 @@ sudo /opt/slowlink_assistant_bot/manage.sh maintenance
 运行统一管理入口：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/deploy/install.sh | sudo bash
 ```
 
 选择`4.修改配置`后，可依次修改：

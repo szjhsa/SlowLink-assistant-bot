@@ -20,7 +20,7 @@ class RepositoryReleaseTests(unittest.TestCase):
         version = self.read_required("VERSION").strip()
         package_init = self.read_required("assistant_bot/__init__.py")
         self.assertIn(f'__version__ = "{version}"', package_init)
-        self.assertIn(f"## [{version}]", self.read_required("CHANGELOG.md"))
+        self.assertIn(f"## [{version}]", self.read_required("docs/CHANGELOG.md"))
         self.assertIn(f"当前版本：`{version}`", self.read_required("docs/FEATURES.md"))
         self.assertIn(f"当前版本：`{version}`", self.read_required("docs/OPERATIONS.md"))
         self.assertIn(f"当前版本：`{version}`", self.read_required("docs/VERSION_ARCHIVE.md"))
@@ -37,7 +37,7 @@ class RepositoryReleaseTests(unittest.TestCase):
             "Python-3.11",
             "Docker-Compose",
             "github/license/szjhsa/SlowLink-assistant-bot",
-            "curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash",
+            "curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/deploy/install.sh | sudo bash",
             "## 主要功能",
             "## 工作流程",
             "```mermaid",
@@ -81,8 +81,8 @@ class RepositoryReleaseTests(unittest.TestCase):
             'v*',
             'python -m compileall -q assistant_bot scripts tests',
             'python -m unittest discover -s tests',
-            'bash -n install.sh manage.sh uninstall.sh ops/slowlink_assistant_watchdog.sh',
-            'dash -n install.sh manage.sh uninstall.sh ops/slowlink_assistant_watchdog.sh',
+            'bash -n deploy/install.sh deploy/manage.sh deploy/uninstall.sh deploy/ops/slowlink_assistant_watchdog.sh',
+            'dash -n deploy/install.sh deploy/manage.sh deploy/uninstall.sh deploy/ops/slowlink_assistant_watchdog.sh',
             'python scripts/build_release.py --version "$version" --output dist',
             'sha256sum -c SHA256SUMS.txt',
             '--notes-file "dist/slowlink_assistant_bot_v${file_version}_update_log.txt"',
@@ -134,13 +134,14 @@ class RepositoryReleaseTests(unittest.TestCase):
             for required in (
                 "LICENSE",
                 "VERSION",
-                "Dockerfile",
-                "docker-compose.yml",
-                "install.sh",
-                "manage.sh",
-                "uninstall.sh",
+                "deploy/Dockerfile",
+                "deploy/docker-compose.yml",
+                "deploy/install.sh",
+                "deploy/manage.sh",
+                "deploy/uninstall.sh",
                 "deploy/slowlink-assistant-maintenance.service",
                 "deploy/slowlink-assistant-maintenance.timer",
+                "docs/CHANGELOG.md",
                 "scripts/build_release.py",
             ):
                 self.assertIn(required, full_members)
@@ -189,6 +190,8 @@ class RepositoryReleaseTests(unittest.TestCase):
         root_archives = [path.name for path in ROOT.iterdir() if path.is_file() and path.suffix.lower() == ".zip"]
         self.assertEqual(version_dirs, [])
         self.assertEqual(root_archives, [])
+        for rel in ("Dockerfile", "docker-compose.yml", ".env.example", "install.sh", "manage.sh", "uninstall.sh", "requirements.txt", "ops", "CHANGELOG.md", "CONTRIBUTORS.md"):
+            self.assertFalse((ROOT / rel).exists(), rel)
 
 
 if __name__ == "__main__":

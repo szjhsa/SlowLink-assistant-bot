@@ -12,25 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 FULL_PATHS = (
     ".dockerignore",
-    ".env.example",
     ".gitattributes",
     ".gitignore",
-    "CHANGELOG.md",
-    "Dockerfile",
     "LICENSE",
     "README.md",
     "VERSION",
     "assistant_bot",
     "deploy",
-    "docker-compose.yml",
-    "docs/FEATURES.md",
-    "docs/OPERATIONS.md",
-    "docs/VERSION_ARCHIVE.md",
-    "install.sh",
-    "manage.sh",
-    "uninstall.sh",
-    "ops",
-    "requirements.txt",
+    "docs",
     "scripts/build_release.py",
 )
 FORBIDDEN_PARTS = {
@@ -79,7 +68,7 @@ def expected_asset_names(version: str) -> tuple[str, str, str, str]:
     )
 
 
-def extract_changelog(version: str, changelog: Path = ROOT / "CHANGELOG.md") -> str:
+def extract_changelog(version: str, changelog: Path = ROOT / "docs" / "CHANGELOG.md") -> str:
     normalized = validate_version(version)
     text = changelog.read_text(encoding="utf-8")
     marker = f"## [{normalized}]"

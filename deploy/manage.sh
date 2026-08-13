@@ -6,6 +6,7 @@ INSTALL_DIR="/opt/slowlink_assistant_bot"
 CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
 MAINTENANCE_TIMER="slowlink-assistant-maintenance.timer"
+DEPLOY_DIR="$INSTALL_DIR/deploy"
 
 die() {
   printf '[管理失败] %s\n' "$*" >&2
@@ -14,7 +15,7 @@ die() {
 
 usage() {
   cat <<'EOF'
-用法：sudo /opt/slowlink_assistant_bot/manage.sh COMMAND
+用法：sudo /opt/slowlink_assistant_bot/deploy/manage.sh COMMAND
 
   status     查看版本、容器和watchdog状态
   logs       实时查看Bot日志
@@ -47,7 +48,7 @@ case "$1" in
     exec docker logs -f --tail 100 "$CONTAINER"
     ;;
   restart)
-    cd "$INSTALL_DIR"
+    cd "$DEPLOY_DIR"
     docker compose restart assistant_bot
     systemctl restart "$WATCHDOG_SERVICE"
     printf 'Assistant Bot已重启\n'
@@ -58,9 +59,9 @@ case "$1" in
     trap 'exit 130' INT
     trap 'exit 143' TERM
     if [ -n "${GITHUB_TOKEN:-}" ]; then
-      curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://raw.githubusercontent.com/$REPO/main/install.sh" -o "$tmp" || die "下载安装脚本失败"
+      curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://raw.githubusercontent.com/$REPO/main/deploy/install.sh" -o "$tmp" || die "下载安装脚本失败"
     else
-      curl -fsSL "https://raw.githubusercontent.com/$REPO/main/install.sh" -o "$tmp" || die "下载安装脚本失败"
+      curl -fsSL "https://raw.githubusercontent.com/$REPO/main/deploy/install.sh" -o "$tmp" || die "下载安装脚本失败"
     fi
     sh "$tmp" --update
     ;;
@@ -73,10 +74,10 @@ case "$1" in
     printf '维护清理完成：构建缓存已清理，90天前旧版备份已清理，定时器=%s\n' "$(systemctl is-active "$MAINTENANCE_TIMER" 2>/dev/null || printf 'inactive')"
     ;;
   uninstall)
-    exec "$INSTALL_DIR/uninstall.sh"
+    exec "$DEPLOY_DIR/uninstall.sh"
     ;;
   purge)
-    exec "$INSTALL_DIR/uninstall.sh" --purge
+    exec "$DEPLOY_DIR/uninstall.sh" --purge
     ;;
   --help|-h|help)
     usage

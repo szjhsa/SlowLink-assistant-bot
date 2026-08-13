@@ -1,12 +1,16 @@
+name: slowlink_assistant_bot
+
 services:
   assistant_bot:
-    build: .
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
     container_name: slowlink_assistant_bot
     restart: always
     env_file:
-      - .env
+      - ../.env
     volumes:
-      - ./data:/app/data
+      - ../data:/app/data
     logging:
       driver: json-file
       options:

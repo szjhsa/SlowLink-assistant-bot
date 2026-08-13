@@ -56,7 +56,7 @@ class WatchdogRuntimeTests(unittest.TestCase):
             fake_docker.chmod(0o755)
 
             fake_bin_path = self.shell_path(fake_bin, cygpath)
-            script_path = self.shell_path(ROOT / "ops" / "slowlink_assistant_watchdog.sh", cygpath)
+            script_path = self.shell_path(ROOT / "deploy" / "ops" / "slowlink_assistant_watchdog.sh", cygpath)
             env = os.environ.copy()
             env.update(
                 {

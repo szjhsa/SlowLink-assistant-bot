@@ -10,7 +10,7 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 [![MIT License](https://img.shields.io/github/license/szjhsa/SlowLink-assistant-bot?style=flat-square)](LICENSE)
 
-[快速安装](#快速安装) · [主要功能](#主要功能) · [日常管理](#日常管理) · [更新日志](CHANGELOG.md) · [版本发布](https://github.com/szjhsa/SlowLink-assistant-bot/releases)
+[快速安装](#快速安装) · [主要功能](#主要功能) · [日常管理](#日常管理) · [更新日志](docs/CHANGELOG.md) · [版本发布](https://github.com/szjhsa/SlowLink-assistant-bot/releases)
 
 </div>
 
@@ -21,7 +21,7 @@ SlowLink Assistant Bot 与主 [SlowLink](https://github.com/szjhsa/SlowLink) 分
 支持 Ubuntu、Debian，需要 `root` 或 `sudo` 权限：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/deploy/install.sh | sudo bash
 ```
 
 脚本会显示中文菜单，可选择安装、更新、卸载或修改配置。修改配置时每项直接回车即可保留原值，失败会自动恢复旧配置。首次安装需要填写 Bot Token、主人用户 ID、固定报表群、可选简报频道、源频道和可选SlowLink面板地址。
@@ -60,13 +60,13 @@ flowchart LR
 
 | 命令 | 用途 |
 | --- | --- |
-| `sudo /opt/slowlink_assistant_bot/manage.sh status` | 查看版本、容器和 watchdog 状态 |
-| `sudo /opt/slowlink_assistant_bot/manage.sh logs` | 查看 Bot 实时日志 |
-| `sudo /opt/slowlink_assistant_bot/manage.sh restart` | 只重启 Assistant Bot |
-| `sudo /opt/slowlink_assistant_bot/manage.sh update` | 更新到最新正式版本 |
-| `sudo /opt/slowlink_assistant_bot/manage.sh backup` | 手动备份 SQLite 数据库 |
-| `sudo /opt/slowlink_assistant_bot/manage.sh uninstall` | 卸载程序并保留配置和数据库 |
-| `sudo /opt/slowlink_assistant_bot/manage.sh purge` | 二次确认后彻底删除 |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh status` | 查看版本、容器和 watchdog 状态 |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh logs` | 查看 Bot 实时日志 |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh restart` | 只重启 Assistant Bot |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh update` | 更新到最新正式版本 |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh backup` | 手动备份 SQLite 数据库 |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh uninstall` | 卸载程序并保留配置和数据库 |
+| `sudo /opt/slowlink_assistant_bot/deploy/manage.sh purge` | 二次确认后彻底删除 |
 
 ## Bot 面板
 

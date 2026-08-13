@@ -8,7 +8,7 @@
 - 自动安装Docker Engine和Docker Compose，下载GitHub最新稳定Release并校验SHA-256。
 - 首次安装交互填写配置，Bot Token输入会显示，`.env`权限为`600`。
 - 重复安装或`--update`保留`.env`、SQLite数据库和备份。
-- `manage.sh`提供状态、日志、重启、更新、备份、卸载和彻底删除命令。
+- `deploy/manage.sh`提供状态、日志、重启、更新、备份、卸载和彻底删除命令。
 - `uninstall.sh`支持一条命令卸载；默认保留配置和数据库，`--purge`需输入`PURGE`确认。
 - GitHub Tag会自动运行测试并创建带校验文件的Release。
 - 首次安装使用六步中文引导，说明Token、主人ID、报表群、可选简报频道、源频道和可选SlowLink面板地址分别填写什么。
@@ -162,7 +162,7 @@ watchdog 状态含义：
 - watchdog 会写中文日志和状态文件。
 - watchdog 自动重启 Bot 后，会私聊提醒你。
 - 更新完成后自动清理 Docker 构建缓存，并删除超过90天的旧版升级前备份。
-- 每日 03:30 自动执行维护清理，也可用 `manage.sh maintenance` 手动执行。
+- 每日 03:30 自动执行维护清理，也可用 `deploy/manage.sh maintenance` 手动执行。
 
 ## 日志
 

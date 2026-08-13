@@ -4,7 +4,7 @@ from pathlib import Path
 
 class DeployFileTests(unittest.TestCase):
     def test_docker_compose_has_healthcheck(self):
-        text = Path("docker-compose.yml").read_text(encoding="utf-8")
+        text = Path("deploy/docker-compose.yml").read_text(encoding="utf-8")
 
         self.assertIn("healthcheck:", text)
         self.assertIn("heartbeat_is_fresh", text)
@@ -12,7 +12,7 @@ class DeployFileTests(unittest.TestCase):
         self.assertIn('max-file: "3"', text)
 
     def test_example_configuration_documents_optional_report_channel(self):
-        text = Path(".env.example").read_text(encoding="utf-8")
+        text = Path("deploy/.env.example").read_text(encoding="utf-8")
 
         self.assertIn("REPORT_CHANNEL_ID=", text)
         self.assertIn("SLOWLINK_PANEL_URL=", text)
@@ -21,15 +21,15 @@ class DeployFileTests(unittest.TestCase):
     def test_dockerignore_keeps_build_context_small(self):
         text = Path(".dockerignore").read_text(encoding="utf-8")
 
-        for item in ["V0.1.*/", "docs/", "deploy/", "ops/", "*.zip"]:
+        for item in ["V0.1.*/", "docs/", "tests/", "*.zip"]:
             self.assertIn(item, text)
 
     def test_assistant_watchdog_files_are_present_and_scoped_to_bot(self):
         service_text = Path("deploy/slowlink-assistant-watchdog.service").read_text(encoding="utf-8")
-        script_text = Path("ops/slowlink_assistant_watchdog.sh").read_text(encoding="utf-8")
+        script_text = Path("deploy/ops/slowlink_assistant_watchdog.sh").read_text(encoding="utf-8")
 
         self.assertIn("slowlink_assistant_bot", service_text)
-        self.assertIn("/opt/slowlink_assistant_bot/ops/slowlink_assistant_watchdog.sh", service_text)
+        self.assertIn("/opt/slowlink_assistant_bot/deploy/ops/slowlink_assistant_watchdog.sh", service_text)
         self.assertIn("APP_CONTAINER=slowlink_assistant_bot", service_text)
         self.assertIn("LOG_FILE=/opt/slowlink_assistant_bot/watchdog.log", service_text)
         self.assertIn("CHECK_INTERVAL=10", service_text)
@@ -56,7 +56,7 @@ class DeployFileTests(unittest.TestCase):
         self.assertIn("Bot心跳超时", script_text)
         self.assertIn("heartbeat_age", script_text)
 
-        install_text = Path("install.sh").read_text(encoding="utf-8")
+        install_text = Path("deploy/install.sh").read_text(encoding="utf-8")
         self.assertIn('systemctl restart "$WATCHDOG_SERVICE"', install_text)
 
     def test_maintenance_units_are_deployed_and_scoped_to_bot(self):

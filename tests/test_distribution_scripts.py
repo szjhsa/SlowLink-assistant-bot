@@ -16,7 +16,7 @@ class DistributionScriptTests(unittest.TestCase):
         return path.read_text(encoding="utf-8")
 
     def test_install_script_has_safe_public_install_contract(self):
-        text = self.read_required("install.sh")
+        text = self.read_required("deploy/install.sh")
 
         self.assertTrue(text.startswith("#!/bin/sh\nset -eu\n"))
         for fragment in (
@@ -69,7 +69,7 @@ class DistributionScriptTests(unittest.TestCase):
         self.assertNotIn('.browser_download_url', text)
 
     def test_install_script_explains_each_visible_input(self):
-        text = self.read_required("install.sh")
+        text = self.read_required("deploy/install.sh")
 
         for fragment in (
             "[1/6]机器人Token",
@@ -91,7 +91,7 @@ class DistributionScriptTests(unittest.TestCase):
         self.assertNotIn("secret=", text)
 
     def test_install_chat_ref_validation_rejects_positive_group_ids(self):
-        text = self.read_required("install.sh")
+        text = self.read_required("deploy/install.sh")
         helpers = text.split("\nusage() {", 1)[0]
         script = helpers + """
 is_chat_ref "-1001234567890" || exit 10
@@ -116,7 +116,7 @@ if validate_source_refs "-1001234567890,1"; then exit 14; fi
         self.assertEqual(result.returncode, 0, output)
 
     def test_install_script_offers_unified_management_menu(self):
-        text = self.read_required("install.sh")
+        text = self.read_required("deploy/install.sh")
 
         for fragment in (
             "SlowLink Assistant Bot 管理",
@@ -130,8 +130,8 @@ if validate_source_refs "-1001234567890,1"; then exit 14; fi
             "2.彻底删除程序、配置和数据库",
             "0.返回上一级",
             'IFS= read -r choice < /dev/tty',
-            'sh "$INSTALL_DIR/uninstall.sh"',
-            'sh "$INSTALL_DIR/uninstall.sh" --purge',
+            'sh "$UNINSTALL_SCRIPT"',
+            'sh "$UNINSTALL_SCRIPT" --purge',
             "SHOW_MENU=1",
             "UPDATE_ONLY=1",
             "CONFIGURE_ONLY=1",
@@ -144,7 +144,7 @@ if validate_source_refs "-1001234567890,1"; then exit 14; fi
         self.assertEqual(text.count("printf '请选择：' > /dev/tty"), 2)
 
     def test_config_editor_is_atomic_scoped_and_rolls_back_on_unhealthy_container(self):
-        text = self.read_required("install.sh")
+        text = self.read_required("deploy/install.sh")
 
         for fragment in (
             "configure_existing",
@@ -165,7 +165,7 @@ if validate_source_refs "-1001234567890,1"; then exit 14; fi
         self.assertNotIn("slowlink_redis", configure)
 
     def test_config_editor_replaces_only_managed_values(self):
-        text = self.read_required("install.sh")
+        text = self.read_required("deploy/install.sh")
         helpers = text.split("\nusage() {", 1)[0]
         script = helpers + r'''
 BOT_TOKEN_VALUE="222:new_token"
@@ -224,7 +224,7 @@ write_updated_env "$INPUT_ENV" "$OUTPUT_ENV"
         )
 
     def test_manage_script_exposes_scoped_commands_and_delegates_uninstall(self):
-        text = self.read_required("manage.sh")
+        text = self.read_required("deploy/manage.sh")
 
         self.assertTrue(text.startswith("#!/bin/sh\nset -eu\n"))
         for command in ("status", "logs", "restart", "update", "backup", "maintenance", "uninstall", "purge"):
@@ -232,20 +232,20 @@ write_updated_env "$INPUT_ENV" "$OUTPUT_ENV"
         self.assertIn('slowlink_assistant_bot', text)
         self.assertIn('slowlink-assistant-watchdog.service', text)
         self.assertIn('docker compose restart assistant_bot', text)
-        self.assertIn('"$INSTALL_DIR/uninstall.sh"', text)
+        self.assertIn('"$DEPLOY_DIR/uninstall.sh"', text)
         self.assertIn("trap 'rm -f \"$tmp\"' 0", text)
         self.assertIn("docker builder prune -af", text)
         self.assertIn("pre_upgrade_backups", text)
         self.assertIn("slowlink-assistant-maintenance.timer", text)
 
     def test_manage_backup_uses_shared_retention_defaults(self):
-        text = self.read_required("manage.sh")
+        text = self.read_required("deploy/manage.sh")
 
         self.assertIn("p=s.backup_database(datetime.now().astimezone())", text)
         self.assertNotIn("keep_days=30", text)
 
     def test_uninstall_script_supports_one_command_and_protected_purge(self):
-        text = self.read_required("uninstall.sh")
+        text = self.read_required("deploy/uninstall.sh")
 
         self.assertTrue(text.startswith("#!/bin/sh\nset -eu\n"))
         for fragment in (
@@ -290,11 +290,11 @@ write_updated_env "$INPUT_ENV" "$OUTPUT_ENV"
         ):
             self.assertIn(fragment, text)
         self.assertIn(
-            'bash -n install.sh manage.sh uninstall.sh ops/slowlink_assistant_watchdog.sh',
+            'bash -n deploy/install.sh deploy/manage.sh deploy/uninstall.sh deploy/ops/slowlink_assistant_watchdog.sh',
             text,
         )
         self.assertIn(
-            'dash -n install.sh manage.sh uninstall.sh ops/slowlink_assistant_watchdog.sh',
+            'dash -n deploy/install.sh deploy/manage.sh deploy/uninstall.sh deploy/ops/slowlink_assistant_watchdog.sh',
             text,
         )
         self.assertNotIn('--generate-notes', text)

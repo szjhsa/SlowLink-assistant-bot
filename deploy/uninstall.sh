@@ -6,6 +6,7 @@ CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
 MAINTENANCE_SERVICE="slowlink-assistant-maintenance.service"
 MAINTENANCE_TIMER="slowlink-assistant-maintenance.timer"
+DEPLOY_DIR="$INSTALL_DIR/deploy"
 PURGE=0
 
 die() {
@@ -53,7 +54,11 @@ systemctl disable --now "$MAINTENANCE_TIMER" >/dev/null 2>&1 || true
 rm -f -- "/etc/systemd/system/$MAINTENANCE_SERVICE" "/etc/systemd/system/$MAINTENANCE_TIMER"
 systemctl daemon-reload >/dev/null 2>&1 || true
 
-if [ -f "$INSTALL_DIR/docker-compose.yml" ]; then
+if [ -f "$DEPLOY_DIR/docker-compose.yml" ]; then
+  cd "$DEPLOY_DIR"
+  docker compose stop assistant_bot >/dev/null 2>&1 || true
+  docker compose rm -f assistant_bot >/dev/null 2>&1 || true
+elif [ -f "$INSTALL_DIR/docker-compose.yml" ]; then
   cd "$INSTALL_DIR"
   docker compose stop assistant_bot >/dev/null 2>&1 || true
   docker compose rm -f assistant_bot >/dev/null 2>&1 || true

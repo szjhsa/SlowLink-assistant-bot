@@ -7,6 +7,7 @@ CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
 MAINTENANCE_SERVICE="slowlink-assistant-maintenance.service"
 MAINTENANCE_TIMER="slowlink-assistant-maintenance.timer"
+DEPLOY_DIR="$INSTALL_DIR/deploy"
 REQUESTED_VERSION=""
 UPDATE_ONLY=0
 CONFIGURE_ONLY=0
@@ -218,7 +219,12 @@ wait_for_health() {
 configure_existing() {
   ENV_PATH="$INSTALL_DIR/.env"
   [ -f "$ENV_PATH" ] || die "尚未检测到配置，无法修改"
-  [ -f "$INSTALL_DIR/docker-compose.yml" ] || die "安装目录不完整，无法修改配置"
+  if [ -f "$DEPLOY_DIR/docker-compose.yml" ]; then
+    COMPOSE_DIR="$DEPLOY_DIR"
+  else
+    COMPOSE_DIR="$INSTALL_DIR"
+  fi
+  [ -f "$COMPOSE_DIR/docker-compose.yml" ] || die "安装目录不完整，无法修改配置"
   command -v docker >/dev/null 2>&1 || die "未检测到Docker"
   docker compose version >/dev/null 2>&1 || die "未检测到Docker Compose"
 
@@ -263,7 +269,7 @@ configure_existing() {
 
   install -m 600 "$NEW_ENV" "$INSTALL_DIR/.env.next"
   mv -f "$INSTALL_DIR/.env.next" "$INSTALL_DIR/.env"
-  cd "$INSTALL_DIR"
+  cd "$COMPOSE_DIR"
   log "应用新配置并重建Assistant Bot"
   if docker compose up -d --no-deps --force-recreate assistant_bot && wait_for_health; then
     log "配置修改完成"
@@ -283,7 +289,7 @@ configure_existing() {
 
 usage() {
   cat <<'EOF'
-用法：sudo sh install.sh [--version X.Y.Z] [--update]
+用法：sudo sh deploy/install.sh [--version X.Y.Z] [--update]
 
   --version VERSION  安装指定版本，默认安装GitHub最新稳定版
   --update           保留现有.env和data并更新程序
@@ -292,7 +298,12 @@ EOF
 }
 
 uninstall_menu() {
-  if [ ! -f "$INSTALL_DIR/uninstall.sh" ]; then
+  if [ -f "$DEPLOY_DIR/uninstall.sh" ]; then
+    UNINSTALL_SCRIPT="$DEPLOY_DIR/uninstall.sh"
+  else
+    UNINSTALL_SCRIPT="$INSTALL_DIR/uninstall.sh"
+  fi
+  if [ ! -f "$UNINSTALL_SCRIPT" ]; then
     printf '[提示]尚未检测到已安装的Bot，无法卸载。\n' > /dev/tty
     return
   fi
@@ -308,12 +319,12 @@ EOF
     IFS= read -r choice < /dev/tty || choice=""
     case "$choice" in
       1)
-        if sh "$INSTALL_DIR/uninstall.sh"; then
+        if sh "$UNINSTALL_SCRIPT"; then
           exit 0
         fi
         ;;
       2)
-        if sh "$INSTALL_DIR/uninstall.sh" --purge; then
+        if sh "$UNINSTALL_SCRIPT" --purge; then
           exit 0
         fi
         ;;
@@ -485,9 +496,9 @@ STAGE="$TMP_DIR/stage"
 mkdir -p "$STAGE"
 unzip -q "$FULL_FILE" -d "$STAGE"
 [ -f "$STAGE/VERSION" ] || die "安装包缺少VERSION"
-[ -f "$STAGE/docker-compose.yml" ] || die "安装包缺少docker-compose.yml"
-[ -f "$STAGE/manage.sh" ] || die "安装包缺少manage.sh"
-[ -f "$STAGE/uninstall.sh" ] || die "安装包缺少uninstall.sh"
+[ -f "$STAGE/deploy/docker-compose.yml" ] || die "安装包缺少docker-compose.yml"
+[ -f "$STAGE/deploy/manage.sh" ] || die "安装包缺少manage.sh"
+[ -f "$STAGE/deploy/uninstall.sh" ] || die "安装包缺少uninstall.sh"
 
 KEEP_ENV=0
 if [ -f "$INSTALL_DIR/.env" ]; then
@@ -528,20 +539,28 @@ log "部署到$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR" "$INSTALL_DIR/data"
 cp -a "$STAGE"/. "$INSTALL_DIR"/
 find "$INSTALL_DIR/assistant_bot" -type f -exec touch {} +
-touch "$INSTALL_DIR/Dockerfile" "$INSTALL_DIR/requirements.txt" "$INSTALL_DIR/docker-compose.yml"
+touch "$INSTALL_DIR/deploy/Dockerfile" "$INSTALL_DIR/deploy/requirements.txt" "$INSTALL_DIR/deploy/docker-compose.yml"
 if [ "$KEEP_ENV" -eq 0 ]; then
   install -m 600 "$ENV_FILE" "$INSTALL_DIR/.env"
 else
   chmod 600 "$INSTALL_DIR/.env"
 fi
-chmod 755 "$INSTALL_DIR/install.sh" "$INSTALL_DIR/manage.sh" "$INSTALL_DIR/uninstall.sh" "$INSTALL_DIR/ops/slowlink_assistant_watchdog.sh"
+chmod 755 "$INSTALL_DIR/deploy/install.sh" "$INSTALL_DIR/deploy/manage.sh" "$INSTALL_DIR/deploy/uninstall.sh" "$INSTALL_DIR/deploy/ops/slowlink_assistant_watchdog.sh"
 
 install -m 644 "$INSTALL_DIR/deploy/slowlink-assistant-watchdog.service" "/etc/systemd/system/$WATCHDOG_SERVICE"
 install -m 644 "$INSTALL_DIR/deploy/$MAINTENANCE_SERVICE" "/etc/systemd/system/$MAINTENANCE_SERVICE"
 install -m 644 "$INSTALL_DIR/deploy/$MAINTENANCE_TIMER" "/etc/systemd/system/$MAINTENANCE_TIMER"
 systemctl daemon-reload
 
-cd "$INSTALL_DIR"
+if [ -f "$INSTALL_DIR/docker-compose.yml" ]; then
+  log "检测到旧版根目录部署，先清理旧容器"
+  (cd "$INSTALL_DIR" && docker compose -f "$INSTALL_DIR/docker-compose.yml" down --remove-orphans >/dev/null 2>&1 || true)
+  rm -f "$INSTALL_DIR/docker-compose.yml"
+fi
+rm -f "$INSTALL_DIR/Dockerfile" "$INSTALL_DIR/install.sh" "$INSTALL_DIR/manage.sh" "$INSTALL_DIR/uninstall.sh" "$INSTALL_DIR/requirements.txt" "$INSTALL_DIR/.env.example" "$INSTALL_DIR/CHANGELOG.md"
+rm -rf "$INSTALL_DIR/ops"
+
+cd "$INSTALL_DIR/deploy"
 log "构建并启动Assistant Bot"
 docker compose build --no-cache assistant_bot
 docker compose up -d --no-deps assistant_bot
@@ -572,4 +591,4 @@ systemctl enable "$WATCHDOG_SERVICE" >/dev/null 2>&1 || die "watchdog启用失�
 systemctl restart "$WATCHDOG_SERVICE" >/dev/null 2>&1 || die "watchdog启动失败"
 INSTALLED_VERSION=$(docker exec "$CONTAINER" python -c 'import assistant_bot; print(assistant_bot.__version__)')
 log "安装完成：版本=$INSTALLED_VERSION"
-printf '管理命令：sudo %s/manage.sh status\n' "$INSTALL_DIR"
+printf '管理命令：sudo %s/deploy/manage.sh status\n' "$INSTALL_DIR"
