@@ -32,12 +32,12 @@ class RepositoryReleaseTests(unittest.TestCase):
         for fragment in (
             "# SlowLink Assistant Bot",
             "Telegram 频道消息复制、私聊通知与定时报表 Bot",
-            "github/v/release/suzijin876-lgtm/slowlink-assistant-bot",
-            "github/actions/workflow/status/suzijin876-lgtm/slowlink-assistant-bot/release.yml",
+            "github/v/release/szjhsa/SlowLink-assistant-bot",
+            "github/actions/workflow/status/szjhsa/SlowLink-assistant-bot/release.yml",
             "Python-3.11",
             "Docker-Compose",
-            "github/license/suzijin876-lgtm/slowlink-assistant-bot",
-            "curl -fsSL https://raw.githubusercontent.com/suzijin876-lgtm/slowlink-assistant-bot/main/install.sh | sudo bash",
+            "github/license/szjhsa/SlowLink-assistant-bot",
+            "curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash",
             "## 主要功能",
             "## 工作流程",
             "```mermaid",
@@ -57,7 +57,7 @@ class RepositoryReleaseTests(unittest.TestCase):
         ignore_text = self.read_required(".gitignore")
 
         self.assertIn("MIT License", license_text)
-        self.assertIn("Copyright (c) 2026 suzijin876-lgtm", license_text)
+        self.assertIn("Copyright (c) 2026 szjhsa", license_text)
         for fragment in (
             ".env.*",
             "!.env.example",

@@ -2,6 +2,11 @@
 
 本项目从V0.1.15起使用GitHub Releases保存安装包，Git仓库只保留源码、文档和发布记录。
 
+## [0.1.41] - 2026-08-14
+
+- 迁移发布源到 `szjhsa/SlowLink-assistant-bot`，主 SlowLink 引用同步改为 `szjhsa/SlowLink`，版权更新为 `szjhsa`。
+- 更新安装源、README 徽章与链接、文档一键安装地址、测试断言和本地 git remote。
+
 ## [0.1.40] - 2026-08-11
 
 - 更新完成后自动清理 Docker 构建缓存，并删除超过90天的旧版升级前备份，避免构建缓存和旧备份持续占用磁盘。

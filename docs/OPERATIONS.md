@@ -1,13 +1,13 @@
 # 运维说明
 
-当前版本：`0.1.40`
+当前版本：`0.1.41`
 
 ## 统一管理入口
 
 Ubuntu和Debian：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/suzijin876-lgtm/slowlink-assistant-bot/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash
 ```
 
 当前公开仓库无需GitHub Token。安装程序不会覆盖已有`.env`和`data/`。
@@ -233,7 +233,7 @@ sudo /opt/slowlink_assistant_bot/manage.sh maintenance
 运行统一管理入口：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/suzijin876-lgtm/slowlink-assistant-bot/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash
 ```
 
 选择`4.修改配置`后，可依次修改：

@@ -4,24 +4,24 @@
 
 **Telegram 频道消息复制、私聊通知与定时报表 Bot**
 
-[![Release](https://img.shields.io/github/v/release/suzijin876-lgtm/slowlink-assistant-bot?display_name=tag&sort=semver&style=flat-square)](https://github.com/suzijin876-lgtm/slowlink-assistant-bot/releases/latest)
-[![Release Build](https://img.shields.io/github/actions/workflow/status/suzijin876-lgtm/slowlink-assistant-bot/release.yml?style=flat-square&label=release)](https://github.com/suzijin876-lgtm/slowlink-assistant-bot/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/v/release/szjhsa/SlowLink-assistant-bot?display_name=tag&sort=semver&style=flat-square)](https://github.com/szjhsa/SlowLink-assistant-bot/releases/latest)
+[![Release Build](https://img.shields.io/github/actions/workflow/status/szjhsa/SlowLink-assistant-bot/release.yml?style=flat-square&label=release)](https://github.com/szjhsa/SlowLink-assistant-bot/actions/workflows/release.yml)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
-[![MIT License](https://img.shields.io/github/license/suzijin876-lgtm/slowlink-assistant-bot?style=flat-square)](LICENSE)
+[![MIT License](https://img.shields.io/github/license/szjhsa/SlowLink-assistant-bot?style=flat-square)](LICENSE)
 
-[快速安装](#快速安装) · [主要功能](#主要功能) · [日常管理](#日常管理) · [更新日志](CHANGELOG.md) · [版本发布](https://github.com/suzijin876-lgtm/slowlink-assistant-bot/releases)
+[快速安装](#快速安装) · [主要功能](#主要功能) · [日常管理](#日常管理) · [更新日志](CHANGELOG.md) · [版本发布](https://github.com/szjhsa/SlowLink-assistant-bot/releases)
 
 </div>
 
-SlowLink Assistant Bot 与主 [SlowLink](https://github.com/suzijin876-lgtm/slowlink) 分开运行。它不负责内容识别、规则匹配或去重，只负责频道消息复制、主人私聊通知，以及向固定群组和可选频道发送日报、周报和月报。
+SlowLink Assistant Bot 与主 [SlowLink](https://github.com/szjhsa/SlowLink) 分开运行。它不负责内容识别、规则匹配或去重，只负责频道消息复制、主人私聊通知，以及向固定群组和可选频道发送日报、周报和月报。
 
 ## 快速安装
 
 支持 Ubuntu、Debian，需要 `root` 或 `sudo` 权限：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/suzijin876-lgtm/slowlink-assistant-bot/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/install.sh | sudo bash
 ```
 
 脚本会显示中文菜单，可选择安装、更新、卸载或修改配置。修改配置时每项直接回车即可保留原值，失败会自动恢复旧配置。首次安装需要填写 Bot Token、主人用户 ID、固定报表群、可选简报频道、源频道和可选SlowLink面板地址。

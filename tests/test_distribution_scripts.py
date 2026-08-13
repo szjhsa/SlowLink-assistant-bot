@@ -20,7 +20,7 @@ class DistributionScriptTests(unittest.TestCase):
 
         self.assertTrue(text.startswith("#!/bin/sh\nset -eu\n"))
         for fragment in (
-            'REPO="suzijin876-lgtm/slowlink-assistant-bot"',
+            'REPO="szjhsa/SlowLink-assistant-bot"',
             '/opt/slowlink_assistant_bot',
             '--version',
             '--update',

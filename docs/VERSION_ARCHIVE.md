@@ -1,12 +1,12 @@
 # 发布与归档
 
-当前版本：`0.1.40`
+当前版本：`0.1.41`
 
 ## GitHub Releases
 
 从V0.1.15起，版本包不再提交到Git仓库根目录，统一保存在：
 
-[SlowLink Assistant Bot Releases](https://github.com/suzijin876-lgtm/slowlink-assistant-bot/releases)
+[SlowLink Assistant Bot Releases](https://github.com/szjhsa/SlowLink-assistant-bot/releases)
 
 每个Release在线包含：
 

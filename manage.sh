@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-REPO="suzijin876-lgtm/slowlink-assistant-bot"
+REPO="szjhsa/SlowLink-assistant-bot"
 INSTALL_DIR="/opt/slowlink_assistant_bot"
 CONTAINER="slowlink_assistant_bot"
 WATCHDOG_SERVICE="slowlink-assistant-watchdog.service"
