@@ -422,11 +422,27 @@ class AssistantService:
             self._answer_callback(callback_id, "操作无效", show_alert=True)
             return
         parts = data.split(":")
-        if (
-            len(parts) != 3
-            or parts[1] not in REPORT_DESTINATION_LABELS
-            or parts[2] not in REPORT_KIND_LABELS
-        ):
+        if len(parts) != 3:
+            self._answer_callback(callback_id, "操作无效", show_alert=True)
+            return
+        if parts[1] == "notify":
+            role = parts[2]
+            if role not in REPORT_DESTINATION_LABELS:
+                self._answer_callback(callback_id, "操作无效", show_alert=True)
+                return
+            if role == "channel" and not self.config.report_channel_id:
+                self._answer_callback(callback_id, "简报频道未配置", show_alert=True)
+                return
+            silent = not self._report_silent(role)
+            self.store.set_state(self._report_silent_state_key(role), "1" if silent else "0")
+            text, keyboard = self._report_settings_view()
+            self._edit_callback_panel(query, text, keyboard)
+            self._answer_callback(
+                callback_id,
+                f"{REPORT_DESTINATION_LABELS[role]}简报已改为{'静音' if silent else '提醒'}",
+            )
+            return
+        if parts[1] not in REPORT_DESTINATION_LABELS or parts[2] not in REPORT_KIND_LABELS:
             self._answer_callback(callback_id, "操作无效", show_alert=True)
             return
         role, kind = parts[1], parts[2]
@@ -524,8 +540,15 @@ class AssistantService:
     def _report_enabled_state_key(role: str, kind: str) -> str:
         return f"report_enabled:{role}:{kind}"
 
+    @staticmethod
+    def _report_silent_state_key(role: str) -> str:
+        return f"report_silent:{role}"
+
     def _report_kind_enabled(self, role: str, kind: str) -> bool:
         return self.store.get_state(self._report_enabled_state_key(role, kind)) != "0"
+
+    def _report_silent(self, role: str) -> bool:
+        return self.store.get_state(self._report_silent_state_key(role)) == "1"
 
     def _report_settings_view(self) -> tuple[str, dict]:
         enabled = {
@@ -533,10 +556,11 @@ class AssistantService:
             for role in REPORT_DESTINATION_LABELS
             for kind in REPORT_KIND_LABELS
         }
+        silent = {role: self._report_silent(role) for role in REPORT_DESTINATION_LABELS}
         channel_configured = bool(self.config.report_channel_id)
         return (
-            report_settings_text(enabled, channel_configured),
-            report_settings_keyboard(enabled, channel_configured),
+            report_settings_text(enabled, channel_configured, silent),
+            report_settings_keyboard(enabled, channel_configured, silent),
         )
 
     def _reaction_counts(self, reactions: list[dict]) -> tuple[int, int, int]:
@@ -1318,6 +1342,7 @@ class AssistantService:
         notice_context: str,
         target_chat_id=None,
         target_name: str = "报表群",
+        disable_notification: bool = False,
     ):
         target_chat_id = self.config.report_chat_id_for_api if target_chat_id is None else target_chat_id
         cover = self.store.get_state(REPORT_COVER_STATE_KEY)
@@ -1328,6 +1353,7 @@ class AssistantService:
                     target_chat_id,
                     cover,
                     message_text,
+                    disable_notification=disable_notification,
                 )
             except Exception as exc:
                 cover_error = exc
@@ -1347,6 +1373,7 @@ class AssistantService:
             target_chat_id,
             message_text,
             disable_web_page_preview=True,
+            disable_notification=disable_notification,
         )
         if cover_error is not None:
             self._send_owner_notice(
@@ -1459,6 +1486,7 @@ class AssistantService:
                     notice_context,
                     target_chat_id=destination["chat_id"],
                     target_name=destination["name"],
+                    disable_notification=self._report_silent(destination["role"]),
                 )
             except Exception as exc:
                 LOG.warning(

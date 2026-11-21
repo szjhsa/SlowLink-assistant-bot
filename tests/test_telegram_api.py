@@ -127,7 +127,12 @@ class TelegramAPITests(unittest.TestCase):
         self.assertEqual(calls[0][0], "sendPhoto")
         self.assertEqual(
             calls[0][1],
-            {"chat_id": -1009, "photo": "photo-file-id", "caption": "📊昨日日报"},
+            {
+                "chat_id": -1009,
+                "photo": "photo-file-id",
+                "caption": "📊昨日日报",
+                "disable_notification": False,
+            },
         )
         self.assertEqual(calls[0][2], 30)
 
@@ -167,6 +172,33 @@ class TelegramAPITests(unittest.TestCase):
             {"callback_query_id": "callback-1", "text": "已处理", "show_alert": True},
         )
 
+    def test_send_message_marks_silent_when_requested(self):
+        api, calls = self.make_capturing_api()
+
+        api.send_message(42, "简报", disable_notification=True)
+
+        self.assertEqual(calls[0][1]["disable_notification"], True)
+
+    def test_send_message_notifies_by_default(self):
+        api, calls = self.make_capturing_api()
+
+        api.send_message(42, "简报")
+
+        self.assertEqual(calls[0][1]["disable_notification"], False)
+
+    def test_send_photo_marks_silent_when_requested(self):
+        api, calls = self.make_capturing_api()
+
+        api.send_photo(-1009, "photo-file-id", "📊昨日日报", disable_notification=True)
+
+        self.assertEqual(calls[0][1]["disable_notification"], True)
+
+    def test_pin_chat_message_stays_silent_by_default(self):
+        api, calls = self.make_capturing_api()
+
+        api.pin_chat_message(-1009, 101)
+
+        self.assertEqual(calls[0][1], {"chat_id": -1009, "message_id": 101, "disable_notification": True})
 
 if __name__ == "__main__":
     unittest.main()

@@ -254,6 +254,12 @@ curl -fsSL https://raw.githubusercontent.com/szjhsa/SlowLink-assistant-bot/main/
 编辑消息（用于置顶）
 ```
 
+## 网络异常重试
+
+- 启动阶段调用 `deleteWebhook` 和 `getMe` 遇到临时网络异常时不退出，按 5 秒起步、最长 60 秒的指数退避重试，并持续刷新心跳，避免 Docker 健康检查和 watchdog 误判。
+- 运行阶段把 `RemoteDisconnected`、连接重置、`URLError`、超时归类为可重试错误，与 HTTP 429/5xx 一样在重试次数内重试。
+- 只有非临时错误才向上抛出，由调用方记录并返回非零退出码。
+
 ## 频道纠错权限
 
 频道设置中建议只启用标准👎和💩反应。Telegram Bot API不能修改频道可用反应，Bot启动时只会检查并记录中文警告。Bot需要保持频道管理员身份，并拥有：

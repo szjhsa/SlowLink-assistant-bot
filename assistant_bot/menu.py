@@ -65,24 +65,39 @@ def group_report_keyboard() -> dict:
     }
 
 
-def report_settings_text(enabled: Mapping[tuple[str, str], bool], channel_configured: bool) -> str:
-    lines = ["🗓简报设置", _destination_status_line("group", enabled)]
+def report_settings_text(
+    enabled: Mapping[tuple[str, str], bool],
+    channel_configured: bool,
+    silent: Mapping[str, bool] | None = None,
+) -> str:
+    silent = silent or {}
+    lines = ["🗓简报设置", _destination_status_line("group", enabled, silent.get("group", False))]
     if channel_configured:
-        lines.append(_destination_status_line("channel", enabled))
+        lines.append(_destination_status_line("channel", enabled, silent.get("channel", False)))
     else:
         lines.append("简报频道：未配置")
     return "\n".join(lines)
 
 
-def _destination_status_line(role: str, enabled: Mapping[tuple[str, str], bool]) -> str:
+def _destination_status_line(
+    role: str,
+    enabled: Mapping[tuple[str, str], bool],
+    silent: bool,
+) -> str:
     states = [
         f"{label}{'开' if enabled.get((role, kind), True) else '关'}"
         for kind, label in REPORT_KIND_LABELS.items()
     ]
-    return f"{REPORT_DESTINATION_LABELS[role]}：" + "｜".join(states)
+    notification = "静音" if silent else "提醒"
+    return f"{REPORT_DESTINATION_LABELS[role]}：" + "｜".join(states) + f"｜{notification}"
 
 
-def report_settings_keyboard(enabled: Mapping[tuple[str, str], bool], channel_configured: bool) -> dict:
+def report_settings_keyboard(
+    enabled: Mapping[tuple[str, str], bool],
+    channel_configured: bool,
+    silent: Mapping[str, bool] | None = None,
+) -> dict:
+    silent = silent or {}
     if channel_configured:
         rows = [
             [
@@ -93,6 +108,8 @@ def report_settings_keyboard(enabled: Mapping[tuple[str, str], bool], channel_co
         ]
     else:
         rows = [_settings_row("group", enabled)]
+    roles = ["group", "channel"] if channel_configured else ["group"]
+    rows.append([_notification_button(role, silent.get(role, False)) for role in roles])
     rows.append([{"text": "↩返回", "callback_data": "menu:home"}])
     return {"inline_keyboard": rows}
 
@@ -114,6 +131,16 @@ def _settings_button(
     return {
         "text": f"{prefix}·{label}{'✅' if enabled.get((role, kind), True) else '❌'}",
         "callback_data": f"settings:{role}:{kind}",
+    }
+
+
+def _notification_button(role: str, silent: bool) -> dict[str, str]:
+    prefix = "群" if role == "group" else "频道"
+    mode = "静音" if silent else "提醒"
+    icon = "🔕" if silent else "🔔"
+    return {
+        "text": f"{icon}{prefix}·{mode}",
+        "callback_data": f"settings:notify:{role}",
     }
 
 

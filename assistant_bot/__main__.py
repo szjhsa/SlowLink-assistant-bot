@@ -18,6 +18,8 @@ ALLOWED_UPDATES = ["message", "channel_post", "my_chat_member", "message_reactio
 LOG_TIMEZONE = ZoneInfo("Asia/Shanghai")
 MODERATION_CHECK_INTERVAL_SECONDS = 30
 REPORT_CHECK_INTERVAL_SECONDS = 60
+INITIAL_RETRY_DELAY_SECONDS = 5
+MAX_RETRY_DELAY_SECONDS = 60
 
 
 class ChinaTimeFormatter(logging.Formatter):
@@ -47,6 +49,24 @@ def should_run_interval_check(last_run, now, interval_seconds) -> bool:
     return now - last_run >= interval_seconds
 
 
+def initialize_telegram(api, config, heartbeat, log, sleep=time.sleep):
+    retry_delay = INITIAL_RETRY_DELAY_SECONDS
+    while True:
+        heartbeat.touch(force=True)
+        try:
+            api.delete_webhook(drop_pending_updates=config.startup_drop_pending_updates)
+            me = api.get_me()
+            heartbeat.touch(force=True)
+            return me
+        except TelegramAPIError as exc:
+            if not exc.transient:
+                raise
+            log.warning("Telegram 初始化网络异常：%s，%s秒后重试", exc, retry_delay)
+            heartbeat.touch(force=True)
+            sleep(retry_delay)
+            retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
+
+
 def main() -> int:
     setup_logging()
     log = logging.getLogger("assistant_bot")
@@ -63,8 +83,7 @@ def main() -> int:
     heartbeat.clear()
 
     try:
-        api.delete_webhook(drop_pending_updates=config.startup_drop_pending_updates)
-        me = api.get_me()
+        me = initialize_telegram(api, config, heartbeat, log)
     except TelegramAPIError as exc:
         log.error("Telegram 初始化失败：%s", exc)
         return 3

@@ -28,6 +28,8 @@ class FakeAPI:
         self.unpinned = []
         self.get_chat_member_calls = []
         self.sent_reply_markups = []
+        self.sent_notifications = []
+        self.photo_notifications = []
         self.edited = []
         self.deleted = []
         self.answered_callbacks = []
@@ -48,16 +50,25 @@ class FakeAPI:
         self.copied.append((chat_id, from_chat_id, message_id))
         return {"message_id": self.next_copy_message_id}
 
-    def send_message(self, chat_id, text, disable_web_page_preview=False, reply_markup=None):
+    def send_message(
+        self,
+        chat_id,
+        text,
+        disable_web_page_preview=False,
+        reply_markup=None,
+        disable_notification=False,
+    ):
         if chat_id in self.fail_send_for_chats:
             raise RuntimeError("send failed")
         self.sent.append((chat_id, text, disable_web_page_preview))
         self.sent_reply_markups.append(reply_markup)
+        self.sent_notifications.append(disable_notification)
         self.next_send_message_id += 1
         return {"message_id": self.next_send_message_id}
 
-    def send_photo(self, chat_id, photo, caption):
+    def send_photo(self, chat_id, photo, caption, disable_notification=False):
         self.photo_attempts.append((chat_id, photo, caption))
+        self.photo_notifications.append(disable_notification)
         if chat_id in self.fail_photo_for_chats:
             raise RuntimeError("photo failed")
         self.photos.append((chat_id, photo, caption))
@@ -1190,7 +1201,7 @@ class AssistantServiceTests(unittest.TestCase):
 
         self.send_callback("menu:settings")
         rows = self.api.edited[-1][3]["inline_keyboard"]
-        self.assertEqual([len(row) for row in rows], [2, 2, 2, 1])
+        self.assertEqual([len(row) for row in rows], [2, 2, 2, 2, 1])
         labels = [button["text"] for row in rows for button in row]
         self.assertIn("群·日报✅", labels)
         self.assertIn("频道·日报✅", labels)
@@ -1356,9 +1367,21 @@ class AssistantServiceTests(unittest.TestCase):
         original_send = self.api.send_message
         original_delete = self.api.delete_message
 
-        def send_message(chat_id, text, disable_web_page_preview=False, reply_markup=None):
+        def send_message(
+            chat_id,
+            text,
+            disable_web_page_preview=False,
+            reply_markup=None,
+            disable_notification=False,
+        ):
             events.append("reply-sent")
-            return original_send(chat_id, text, disable_web_page_preview, reply_markup)
+            return original_send(
+                chat_id,
+                text,
+                disable_web_page_preview,
+                reply_markup,
+                disable_notification,
+            )
 
         def delete_message(chat_id, message_id):
             events.append(f"deleted-{message_id}")
@@ -2398,6 +2421,75 @@ class AssistantServiceTests(unittest.TestCase):
         self.assertEqual(all_stats.success_count, 1)
         self.assertEqual(self.service.last_cleanup_date.isoformat(), "2026-07-10")
 
+    def test_reports_notify_by_default(self):
+        self.make_service_with_report_channel()
+        self.store.set_state("statistics_coverage_started_at", datetime(2026, 7, 8, 0, 0, tzinfo=TZ))
+        self.store.record_copy_success("-1001", "Source", 0, "42", 8, datetime(2026, 7, 9, 1, 0, tzinfo=TZ))
+
+        self.service.run_due_reports(datetime(2026, 7, 10, 0, 0, tzinfo=TZ))
+
+        self.assertEqual([item[0] for item in self.api.sent], [-1009, -1008])
+        self.assertEqual(self.api.sent_notifications, [False, False])
+
+    def test_report_notification_mode_is_per_destination(self):
+        self.make_service_with_report_channel()
+        self.store.set_state("statistics_coverage_started_at", datetime(2026, 7, 8, 0, 0, tzinfo=TZ))
+        self.store.record_copy_success("-1001", "Source", 0, "42", 8, datetime(2026, 7, 9, 1, 0, tzinfo=TZ))
+
+        self.send_callback("settings:notify:channel")
+        self.assertEqual(self.store.get_state("report_silent:channel"), "1")
+        self.assertIsNone(self.store.get_state("report_silent:group"))
+
+        self.service.run_due_reports(datetime(2026, 7, 10, 0, 0, tzinfo=TZ))
+
+        self.assertEqual([item[0] for item in self.api.sent], [-1009, -1008])
+        self.assertEqual(self.api.sent_notifications, [False, True])
+
+    def test_report_notification_mode_toggles_back_to_notify(self):
+        self.make_service_with_report_channel()
+
+        self.send_callback("settings:notify:group")
+        self.assertEqual(self.store.get_state("report_silent:group"), "1")
+        self.assertEqual(self.api.answered_callbacks[-1][1], "报表群简报已改为静音")
+
+        self.send_callback("settings:notify:group", update_id=2001)
+        self.assertEqual(self.store.get_state("report_silent:group"), "0")
+        self.assertEqual(self.api.answered_callbacks[-1][1], "报表群简报已改为提醒")
+
+    def test_silent_photo_reports_use_disable_notification(self):
+        self.make_service_with_report_channel()
+        self.store.set_state("report_silent:group", "1")
+        self.store.set_state("statistics_coverage_started_at", datetime(2026, 7, 8, 0, 0, tzinfo=TZ))
+        self.store.record_copy_success("-1001", "Source", 0, "42", 8, datetime(2026, 7, 9, 1, 0, tzinfo=TZ))
+        self.store.set_state("scheduled_report_cover_file_id", "cover-file-id")
+
+        self.service.run_due_reports(datetime(2026, 7, 10, 0, 0, tzinfo=TZ))
+
+        self.assertEqual([item[0] for item in self.api.photos], [-1009, -1008])
+        self.assertEqual(self.api.photo_notifications, [True, False])
+
+    def test_report_settings_panel_shows_notification_mode(self):
+        self.make_service_with_report_channel()
+
+        self.send_callback("menu:settings")
+
+        text = self.api.edited[-1][2]
+        self.assertIn("报表群：日报开｜周报开｜月报开｜提醒", text)
+        self.assertIn("简报频道：日报开｜周报开｜月报开｜提醒", text)
+        labels = [button["text"] for row in self.api.edited[-1][3]["inline_keyboard"] for button in row]
+        self.assertIn("🔔群·提醒", labels)
+        self.assertIn("🔔频道·提醒", labels)
+
+    def test_silent_report_pin_stays_silent(self):
+        self.make_service()
+        self.store.set_state("report_silent:group", "1")
+        self.store.set_state("statistics_coverage_started_at", datetime(2026, 7, 8, 0, 0, tzinfo=TZ))
+        self.store.record_copy_success("-1001", "Source", 0, "42", 8, datetime(2026, 7, 9, 1, 0, tzinfo=TZ))
+
+        self.service.run_due_reports(datetime(2026, 7, 10, 0, 0, tzinfo=TZ))
+
+        self.assertEqual(self.api.sent_notifications, [True])
+        self.assertEqual(self.api.pinned, [(-1009, 101, True)])
 
 if __name__ == "__main__":
     unittest.main()

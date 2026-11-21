@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -8,7 +9,9 @@ from typing import Any
 
 
 class TelegramAPIError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, transient: bool = False):
+        super().__init__(message)
+        self.transient = transient
 
 
 class TelegramAPI:
@@ -50,12 +53,20 @@ class TelegramAPI:
                 if exc.code in self.RETRY_HTTP_CODES and attempt < self.max_attempts:
                     time.sleep(self._retry_delay(detail))
                     continue
-                raise TelegramAPIError(f"{method} HTTP {exc.code}: {detail}") from exc
-            except (urllib.error.URLError, TimeoutError) as exc:
+                raise TelegramAPIError(
+                    f"{method} HTTP {exc.code}: {detail}",
+                    transient=exc.code in self.RETRY_HTTP_CODES,
+                ) from exc
+            except (
+                urllib.error.URLError,
+                TimeoutError,
+                http.client.RemoteDisconnected,
+                ConnectionResetError,
+            ) as exc:
                 if attempt < self.max_attempts:
                     time.sleep(self.retry_delay)
                     continue
-                raise TelegramAPIError(f"{method} network error: {exc}") from exc
+                raise TelegramAPIError(f"{method} network error: {exc}", transient=True) from exc
 
             try:
                 parsed = json.loads(body)
@@ -64,10 +75,14 @@ class TelegramAPI:
             if parsed.get("ok"):
                 return parsed.get("result")
             params = parsed.get("parameters") if isinstance(parsed, dict) else None
-            if attempt < self.max_attempts and isinstance(params, dict) and params.get("retry_after"):
+            retry_after = params.get("retry_after") if isinstance(params, dict) else None
+            if attempt < self.max_attempts and retry_after:
                 time.sleep(self._retry_delay(parsed))
                 continue
-            raise TelegramAPIError(f"{method} failed: {parsed.get('description', parsed)}")
+            raise TelegramAPIError(
+                f"{method} failed: {parsed.get('description', parsed)}",
+                transient=bool(retry_after),
+            )
 
         raise TelegramAPIError(f"{method} failed after retry")
 
@@ -93,16 +108,39 @@ class TelegramAPI:
             timeout=30,
         )
 
-    def send_message(self, chat_id, text: str, disable_web_page_preview: bool = False, reply_markup=None):
-        payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": bool(disable_web_page_preview)}
+    def send_message(
+        self,
+        chat_id,
+        text: str,
+        disable_web_page_preview: bool = False,
+        reply_markup=None,
+        disable_notification: bool = False,
+    ):
+        payload = {
+            "chat_id": chat_id,
+            "text": text,
+            "disable_web_page_preview": bool(disable_web_page_preview),
+            "disable_notification": bool(disable_notification),
+        }
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
         return self._request("sendMessage", payload, timeout=30)
 
-    def send_photo(self, chat_id, photo: str, caption: str):
+    def send_photo(
+        self,
+        chat_id,
+        photo: str,
+        caption: str,
+        disable_notification: bool = False,
+    ):
         return self._request(
             "sendPhoto",
-            {"chat_id": chat_id, "photo": str(photo), "caption": str(caption)},
+            {
+                "chat_id": chat_id,
+                "photo": str(photo),
+                "caption": str(caption),
+                "disable_notification": bool(disable_notification),
+            },
             timeout=30,
         )
 
